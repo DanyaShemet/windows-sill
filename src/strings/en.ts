@@ -17,6 +17,7 @@ export const en = {
     all: 'Always show all apps',
     fewer: 'Show fewer apps',
     running: (name: string) => `${name}, running`,
+    launch: 'Launch again',
     pin: 'Pin to dock',
     unpin: 'Unpin from dock',
   },

@@ -27,7 +27,7 @@ use windows::{
 const BAR: i32 = 44;
 const FLOATING_ZONE: i32 = 58;
 /// Місце, де стоїть док: найбільша ширина й висота з відступом.
-const DOCK_ZONE: (i32, i32) = (720, 86);
+const DOCK_ZONE: (i32, i32) = (720, 68);
 
 const CLASS: PCWSTR = w!("SillBarReserve");
 const WM_APPBAR: u32 = WM_APP + 1;

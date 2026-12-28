@@ -18,7 +18,14 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
-use windows::Win32::{Foundation::HWND, System::Threading::*, UI::WindowsAndMessaging::*};
+use windows::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    System::Threading::*,
+    UI::{
+        Shell::{DefSubclassProc, SetWindowSubclass},
+        WindowsAndMessaging::*,
+    },
+};
 
 /// Висота вікна смуги в CSS-пікселях разом із місцем для карток вікон. Поза видимими елементами воно обрізане.
 const BAR_WINDOW: f64 = 520.0;
@@ -26,7 +33,7 @@ const BAR_WINDOW: f64 = 520.0;
 const DOCK_WINDOW: f64 = 200.0;
 /// «Пуск» разом із полями для тіні та відстань від нижнього краю екрана.
 const START_WINDOW: (f64, f64) = (784.0, 608.0);
-const START_BOTTOM: f64 = 66.0;
+const START_BOTTOM: f64 = 48.0;
 
 struct Shell {
     path: PathBuf,
@@ -123,12 +130,41 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
         let extra = if focusable { WS_EX_TOOLWINDOW } else { WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE };
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !(WS_EX_APPWINDOW.0 as isize) | extra.0 as isize);
-        // Обрізаному вікну Windows малює старий заголовок під блоками, тому заголовка не має бути зовсім.
-        let style = GetWindowLongPtrW(h, GWL_STYLE);
-        SetWindowLongPtrW(h, GWL_STYLE, style & !((WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize));
-        let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    let w = window.clone();
+    // Підміняти обробник вікна можна лише з його потоку.
+    let _ = window.run_on_main_thread(move || {
+        let Some(h) = hwnd(&w) else { return };
+        unsafe {
+            if !SetWindowSubclass(h, Some(without_frame), 1, 0).as_bool() {
+                log("window frame was not removed");
+            }
+            SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE));
+            let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    });
     Some(window)
+}
+
+/// Обрізаному вікну Windows малює під блоками заголовок у старому стилі: навіть без `WS_CAPTION`, коли змінюється активність.
+/// tao до того ж повертає стилі рамки, тож прибираємо їх під час кожної зміни.
+extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
+    /// Недокументовані повідомлення, якими теми малюють заголовок і рамку.
+    const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
+    const WM_NCUAHDRAWFRAME: u32 = 0xAF;
+    unsafe {
+        match msg {
+            WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => LRESULT(0),
+            // -1: змінити активність, але нічого не перемальовувати.
+            WM_NCACTIVATE => DefSubclassProc(h, msg, wp, LPARAM(-1)),
+            WM_STYLECHANGING if wp.0 as i32 == GWL_STYLE.0 => {
+                let result = DefSubclassProc(h, msg, wp, lp);
+                (*(lp.0 as *mut STYLESTRUCT)).styleNew &= !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0;
+                result
+            }
+            _ => DefSubclassProc(h, msg, wp, lp),
+        }
+    }
 }
 
 /// Док і «Пуск» на основному моніторі. Вимкнений модуль не має вікна.

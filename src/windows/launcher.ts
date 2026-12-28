@@ -1,7 +1,9 @@
 import type { App, Entry, Group } from '../ipc'
 
-/** Стільки програм уміщається в док (`DOCK_ZONE` у bars.rs). */
+/** Найбільше закріплених програм. */
 export const MAX_DOCK = 10
+/** Стільки програм разом із відкритими вміщається в док (`DOCK_ZONE` у bars.rs). */
+export const MAX_SLOTS = 14
 
 /** Вікно без власного AppUserModelID упізнаємо за шляхом до програми. */
 export const isOpen = (entry: Entry, app: App) => app.id === entry.id || (!!entry.target && app.id.toLowerCase() === entry.target.toLowerCase())
