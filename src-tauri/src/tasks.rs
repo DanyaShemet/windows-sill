@@ -282,6 +282,14 @@ pub fn take_foreground_right() {
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
 }
 
+/// Натискає Win+D: Windows сама ховає всі вікна, а вдруге повертає їх на місця.
+pub fn toggle_desktop() {
+    let key = |key, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } };
+    let down = KEYBD_EVENT_FLAGS(0);
+    let keys = [key(VK_LWIN, KEYEVENTF_EXTENDEDKEY), key(VK_D, down), key(VK_D, KEYEVENTF_KEYUP), key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
+    unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+}
+
 pub fn activate(id: i64) {
     unsafe {
         let h = handle(id);

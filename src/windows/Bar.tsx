@@ -25,7 +25,7 @@ export function Bar({ settings }: { settings: Settings }) {
   const bar = useRef<HTMLElement>(null)
   useGlass(settings.blur)
   useEffect(() => {
-    const stop = currentWindow.listen('bar-focus', () => bar.current?.querySelector<HTMLElement>('.app-button, .bar-mark')?.focus())
+    const stop = currentWindow.listen('bar-focus', () => [...(bar.current?.querySelectorAll('button') ?? [])].find((b) => b.checkVisibility({ visibilityProperty: true }))?.focus())
     return () => void stop.then((f) => f())
   }, [])
   const block = solid ? 'bar-block' : 'bar-block glass'
@@ -43,18 +43,22 @@ export function Bar({ settings }: { settings: Settings }) {
       }}
     >
       {solid && <div className="bar-strip glass" />}
-      <div className={`${block} bar-left`} data-margin={SHADOW}>
-        <button type="button" className="bar-mark hover" aria-label={t.bar.openSill} title={t.bar.openSill} onClick={() => void ipc.showSettings()}>
-          <Icon name="sill" size={22} />
-        </button>
-        {showApps && <Apps />}
-      </div>
+      {showApps && (
+        <div className={`${block} bar-left`} data-margin={SHADOW}>
+          <Apps />
+        </div>
+      )}
       <div className={`${block} bar-right`} data-margin={SHADOW}>
         {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={hover || pinned} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}
         {primary && system && <SystemPart system={system} />}
         <time className="bar-clock num" dateTime={now.toISOString()}>
           {formatBarDate(now)}
         </time>
+        {primary && (
+          <button type="button" className="bar-desktop hover" aria-label={t.bar.showDesktop} title={t.bar.showDesktop} onClick={() => void ipc.toggleDesktop()}>
+            <Icon name="desktop" />
+          </button>
+        )}
       </div>
     </nav>
   )

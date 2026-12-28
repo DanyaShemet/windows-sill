@@ -125,6 +125,7 @@ export const ipc = {
   pressTray: (id: string, press: Press) => invoke<void>('press_tray', { id, press }),
   system: () => invoke<System>('system_state'),
   nextLanguage: () => invoke<void>('next_language'),
+  toggleDesktop: () => invoke<void>('toggle_desktop'),
   leaveBar: () => invoke<void>('leave_bar'),
   dockState: () => invoke<DockState>('dock_state'),
   allApps: () => invoke<App[]>('all_apps'),

@@ -1,5 +1,5 @@
 .switch {
-  width: 48px;
+  width: 56px;
   height: 44px;
   flex: none;
   display: flex;
@@ -7,9 +7,9 @@
 }
 
 .switch-track {
-  width: 48px;
-  height: 28px;
-  border-radius: 14px;
+  width: 56px;
+  height: 32px;
+  border-radius: 16px;
   box-sizing: border-box;
   padding: 4px;
   background: var(--fill);
@@ -18,9 +18,9 @@
 
 .switch-knob {
   display: block;
-  width: 8px;
-  height: 20px;
-  border-radius: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   background: var(--ink2);
   transition: transform 0.24s var(--ease-out), background 0.2s;
 }
@@ -31,7 +31,7 @@
 
 .switch[aria-checked='true'] .switch-knob {
   background: var(--on);
-  transform: translateX(32px);
+  transform: translateX(24px);
 }
 
 .segmented {

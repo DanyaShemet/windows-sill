@@ -429,6 +429,11 @@ async fn power(action: Power) {
 }
 
 #[tauri::command]
+async fn toggle_desktop() {
+    tasks::toggle_desktop();
+}
+
+#[tauri::command]
 async fn leave_bar(shell: State<'_, Shell>) -> Result<(), String> {
     if let Some(h) = shell.before_bar.lock().unwrap().take() {
         tasks::activate(h as i64);
@@ -518,7 +523,7 @@ pub fn run(guard_pid: u32) {
         .invoke_handler(tauri::generate_handler![
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
-            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar
+            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");

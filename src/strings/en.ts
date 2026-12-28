@@ -2,7 +2,7 @@ export const en = {
   app: 'Sill',
   bar: {
     label: 'Top bar',
-    openSill: 'Open Sill',
+    showDesktop: 'Show desktop',
     openApps: 'Open apps',
     desktop: 'Desktop',
     allWindows: 'Show all windows',
@@ -34,6 +34,7 @@ export const en = {
     newGroupName: 'New group',
     moveTo: (name: string) => `Move to ${name}`,
     removeFrom: (name: string) => `Remove from ${name}`,
+    sill: 'Sill settings',
     display: 'Display settings',
     sound: 'Sound settings',
     settings: 'All settings',

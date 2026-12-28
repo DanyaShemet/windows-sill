@@ -96,6 +96,12 @@ const ICONS = {
       <path d="M8 15.5h8" strokeWidth="2.6" />
     </>
   ),
+  desktop: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="3" />
+      <path d="M12 8.5v6M9.3 12l2.7 2.7 2.7-2.7" />
+    </>
+  ),
   sill: <path d="M6.5 16V9a5.5 5.5 0 0 1 11 0v7M12 3.5V16M3.5 19.5h17" strokeWidth="2" />,
 } satisfies Record<string, ReactNode>
 

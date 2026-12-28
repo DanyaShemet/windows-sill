@@ -57,13 +57,12 @@
   right: 6px;
 }
 
-.bar-mark {
-  width: 40px;
+.bar-desktop {
+  width: 36px;
   height: 36px;
   border-radius: 12px;
   display: grid;
   place-items: center;
-  color: var(--accent);
 }
 
 .bar-clock {
@@ -79,7 +78,7 @@
 }
 
 .apps-empty {
-  padding: 0 12px 0 6px;
+  padding: 0 12px;
   font-weight: 600;
 }
 
