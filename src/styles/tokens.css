@@ -38,7 +38,7 @@
   --blur: 30px;
   --cell: 72px;
   --gap: 16px;
-  --bar-height: 44px;
+  --bar-height: 36px;
   --ease-out: cubic-bezier(.2, .9, .25, 1);
 }
 

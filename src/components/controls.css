@@ -70,3 +70,33 @@
   opacity: 0;
   pointer-events: none;
 }
+
+.range {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left center no-repeat,
+    linear-gradient(var(--fill), var(--fill)) center no-repeat;
+}
+
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 26px;
+  border-radius: 4px;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--solid);
+}
+
+.range:disabled {
+  cursor: default;
+}
+
+.range:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}

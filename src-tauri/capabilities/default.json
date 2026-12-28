@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "windows": ["settings", "bar-*", "dock", "start"],
+  "windows": ["settings", "bar-*", "dock", "start", "island", "dashboard"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

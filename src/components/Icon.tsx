@@ -102,6 +102,40 @@ const ICONS = {
       <path d="M12 8.5v6M9.3 12l2.7 2.7 2.7-2.7" />
     </>
   ),
+  music: (
+    <>
+      <path d="M9 17.5V6l10-2v11.5" />
+      <circle cx="6.5" cy="17.5" r="2.5" />
+      <circle cx="16.5" cy="15.5" r="2.5" />
+    </>
+  ),
+  timer: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  bluetooth: <path d="M7 8l10 8-5 4.5v-17L17 8 7 16" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  pause: <path d="M8.5 6v12M15.5 6v12" strokeWidth="3.6" />,
+  previous: (
+    <>
+      <path d="M18 6.5v11L9.5 12z" fill="currentColor" />
+      <path d="M6 6.5v11" />
+    </>
+  ),
+  next: (
+    <>
+      <path d="M6 6.5v11l8.5-5.5z" fill="currentColor" />
+      <path d="M18 6.5v11" />
+    </>
+  ),
+  island: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="3" />
+      <rect x="8" y="7.5" width="8" height="3.6" rx="1.8" fill="currentColor" />
+    </>
+  ),
   start: (
     <g fill="currentColor" stroke="none">
       <rect x="3" y="3" width="8.4" height="8.4" rx="1.6" />

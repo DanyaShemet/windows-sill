@@ -45,8 +45,16 @@
 }
 
 .bar[data-solid='true'] .bar-block {
-  top: 4px;
-  height: 36px;
+  top: 3px;
+  height: 30px;
+}
+
+.bar[data-solid='true'] .bar-block button:not(.popup button) {
+  height: 30px;
+}
+
+.bar[data-solid='true'] .popup {
+  top: 30px;
 }
 
 .bar[data-solid='true'] .bar-left {
@@ -66,6 +74,11 @@
 }
 
 .bar-clock {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  font-weight: 500;
   padding: 0 14px;
   white-space: nowrap;
 }
@@ -316,6 +329,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 36px;
+  border-radius: 12px;
   padding: 0 10px;
 }
 

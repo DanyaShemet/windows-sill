@@ -24,10 +24,31 @@ struct Store {
     order: VecDeque<String>,
 }
 
+impl Store {
+    fn insert(&mut self, id: String, image: Vec<u8>, keep: bool) {
+        if self.png.insert(id.clone(), image).is_some() || keep {
+            return;
+        }
+        self.order.push_back(id);
+        if self.order.len() > LIMIT && let Some(old) = self.order.pop_front() {
+            self.png.remove(&old);
+        }
+    }
+}
+
 static STORE: LazyLock<Mutex<Store>> = LazyLock::new(Mutex::default);
 
 pub fn png(id: &str) -> Option<Vec<u8>> {
     STORE.lock().unwrap().png.get(id).cloned()
+}
+
+/// Готовий файл, наприклад обкладинка: браузер сам розпізнає формат.
+pub fn store_image(bytes: Vec<u8>) -> String {
+    let mut hash = DefaultHasher::new();
+    bytes.hash(&mut hash);
+    let id = format!("{:016x}", hash.finish());
+    STORE.lock().unwrap().insert(id.clone(), bytes, false);
+    id
 }
 
 /// `keep`: іконки програм потрібні весь час, іконки трея можна витіснити.
@@ -41,13 +62,7 @@ fn store(width: u32, height: u32, rgba: &[u8], keep: bool) -> Option<String> {
         let mut encoder = png::Encoder::new(&mut out, width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.write_header().ok()?.write_image_data(rgba).ok()?;
-        store.png.insert(id.clone(), out);
-        if !keep {
-            store.order.push_back(id.clone());
-        }
-        if store.order.len() > LIMIT && let Some(old) = store.order.pop_front() {
-            store.png.remove(&old);
-        }
+        store.insert(id.clone(), out, keep);
     }
     Some(id)
 }

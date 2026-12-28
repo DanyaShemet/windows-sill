@@ -23,6 +23,7 @@ const WM_NETWORK: u32 = WM_APP + 1;
 const WM_VOLUME: u32 = WM_APP + 2;
 const WM_DEVICE: u32 = WM_APP + 3;
 const WM_MICROPHONE: u32 = WM_APP + 4;
+const WM_SET_VOLUME: u32 = WM_APP + 5;
 const TIMER_LANGUAGE: usize = 1;
 /// Сила сигналу змінюється без події.
 const TIMER_SIGNAL: usize = 2;
@@ -153,6 +154,14 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             open_endpoint(c);
             c.state.volume = c.endpoint.as_ref().and_then(volume);
         }),
+        WM_SET_VOLUME => update(|c| {
+            if let Some(e) = &c.endpoint {
+                unsafe {
+                    let _ = e.SetMasterVolumeLevelScalar(wp.0.min(100) as f32 / 100.0, std::ptr::null());
+                    let _ = e.SetMute(false, std::ptr::null());
+                }
+            }
+        }),
         WM_VOLUME => update(|c| c.state.volume = c.endpoint.as_ref().and_then(volume)),
         WM_MICROPHONE => update(|c| c.state.microphone = microphone()),
         WM_POWERBROADCAST => update(|c| c.state.battery = battery()),
@@ -261,6 +270,12 @@ fn open_endpoint(c: &mut Context) {
         if let Some(e) = &c.endpoint {
             let _ = e.RegisterControlChangeNotify(&c.callback);
         }
+    }
+}
+
+pub fn set_volume(level: u8) {
+    unsafe {
+        let _ = PostMessageW(Some(main_window()), WM_SET_VOLUME, WPARAM(level as usize), LPARAM(0));
     }
 }
 

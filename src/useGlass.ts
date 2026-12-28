@@ -54,7 +54,7 @@ export function useGlass(blur: boolean) {
       wake()
     }
     const changes = new MutationObserver(watch)
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-solid', 'data-hidden', 'data-open'] })
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-solid', 'data-hidden', 'data-open', 'data-view'] })
     addEventListener('resize', wake)
     watch()
     return () => {

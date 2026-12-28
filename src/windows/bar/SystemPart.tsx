@@ -27,7 +27,7 @@ function Battery({ battery }: { battery: NonNullable<System['battery']> }) {
   )
 }
 
-export function SystemPart({ system }: { system: System }) {
+export function SystemPart({ system, dashboard }: { system: System; dashboard: boolean }) {
   const { language, network, volume, battery, microphone } = system
   const mic = microphone.length ? t.system.microphone(microphone.filter(Boolean).join(', ')) : ''
   const net = network ? t.system.network(network.name, network.internet) : t.system.offline
@@ -43,7 +43,7 @@ export function SystemPart({ system }: { system: System }) {
           {language.short}
         </button>
       )}
-      <div className="system-icons">
+      <button type="button" className="system-icons hover" aria-label={t.dashboard.toggle} aria-expanded={dashboard} onClick={() => void ipc.dashboard(!dashboard)}>
         <span className="system-icon" role="img" aria-label={net} title={net} data-dim={!network?.internet}>
           <Icon name={networkIcon(network)} />
         </span>
@@ -53,7 +53,7 @@ export function SystemPart({ system }: { system: System }) {
           </span>
         )}
         {battery && <Battery battery={battery} />}
-      </div>
+      </button>
     </>
   )
 }

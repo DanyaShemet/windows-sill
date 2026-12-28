@@ -1,3 +1,4 @@
+import { emitTo } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.svg'
 import { Icon } from '../components/Icon'
@@ -12,6 +13,7 @@ import { Tray } from './bar/Tray'
 import { formatBarDate, useNow } from './clock'
 
 const SHADOW = 12
+const closed = async () => false
 
 export function Bar({ settings }: { settings: Settings }) {
   const state = useBackendValue(ipc.barState, 'bar-state')
@@ -22,6 +24,8 @@ export function Bar({ settings }: { settings: Settings }) {
   const system = useBackendValue(ipc.system, 'system')
   const [hover, setHover] = useState(false)
   const [pinned, setPinned] = useState(false)
+  const trayOpen = hover || pinned
+  const dashboard = useBackendValue(closed, 'dashboard-open') ?? false
   const now = useNow()
   const bar = useRef<HTMLElement>(null)
   useGlass(settings.blur)
@@ -29,7 +33,11 @@ export function Bar({ settings }: { settings: Settings }) {
     const stop = currentWindow.listen('bar-focus', () => [...(bar.current?.querySelectorAll('button') ?? [])].find((b) => b.checkVisibility({ visibilityProperty: true }))?.focus())
     return () => void stop.then((f) => f())
   }, [])
+  useEffect(() => {
+    if (primary) void emitTo('island', 'tray-open', trayOpen)
+  }, [primary, trayOpen])
   const block = solid ? 'bar-block' : 'bar-block glass'
+  const time = <time dateTime={now.toISOString()}>{formatBarDate(now)}</time>
   return (
     <nav
       ref={bar}
@@ -50,16 +58,20 @@ export function Bar({ settings }: { settings: Settings }) {
         </div>
       )}
       <div className={`${block} bar-right`} data-margin={SHADOW}>
-        {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={hover || pinned} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}
+        {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={trayOpen} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}
         {primary && (
           <button type="button" className="tray-button hover" aria-label={t.bar.settings} title={t.bar.settings} onClick={() => void ipc.showSettings()}>
             <img src={logo} width={20} height={20} alt="" draggable={false} />
           </button>
         )}
-        {primary && system && <SystemPart system={system} />}
-        <time className="bar-clock num" dateTime={now.toISOString()}>
-          {formatBarDate(now)}
-        </time>
+        {primary && system && <SystemPart system={system} dashboard={dashboard} />}
+        {primary ? (
+          <button type="button" className="bar-clock hover num" aria-expanded={dashboard} onClick={() => void ipc.dashboard(!dashboard)}>
+            {time}
+          </button>
+        ) : (
+          <span className="bar-clock num">{time}</span>
+        )}
         {primary && (
           <button type="button" className="bar-desktop hover" aria-label={t.bar.showDesktop} title={t.bar.showDesktop} onClick={() => void ipc.toggleDesktop()}>
             <Icon name="desktop" />

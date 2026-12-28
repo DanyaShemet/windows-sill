@@ -20,6 +20,7 @@ pub struct Settings {
     pub blur: bool,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
+    pub island: bool,
     pub dock: bool,
     /// Док завжди показує всі програми.
     pub dock_wide: bool,
@@ -38,7 +39,7 @@ pub struct Group {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            bar: true, hide_taskbar: true, appearance: Appearance::System, blur: true, tray_shown: Vec::new(), dock: true, dock_wide: false, start: true, dock_pins: None, start_groups: Vec::new() }
+            bar: true, hide_taskbar: true, appearance: Appearance::System, blur: true, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, start: true, dock_pins: None, start_groups: Vec::new() }
     }
 }
 

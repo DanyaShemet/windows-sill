@@ -75,6 +75,9 @@ export function Settings({ settings }: { settings: Values }) {
         <Row icon="bar" name={s.bar} hint={s.barHint}>
           <Switch label={s.bar} on={settings.bar} onChange={(bar) => change({ bar })} />
         </Row>
+        <Row icon="island" name={s.island} hint={s.islandHint}>
+          <Switch label={s.island} on={settings.island} onChange={(island) => change({ island })} />
+        </Row>
         <Row icon="dock" name={s.dock} hint={s.dockHint}>
           <Switch label={s.dock} on={settings.dock} onChange={(dock) => change({ dock })} />
         </Row>

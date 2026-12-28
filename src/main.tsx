@@ -4,7 +4,9 @@ import './styles/base.css'
 import { useAppearance } from './useAppearance'
 import { useBackendValue } from './useBackendValue'
 import { Bar } from './windows/Bar'
+import { Dashboard } from './windows/Dashboard'
 import { Dock } from './windows/Dock'
+import { Island } from './windows/Island'
 import { Settings } from './windows/Settings'
 import { Start } from './windows/Start'
 
@@ -17,6 +19,10 @@ function App() {
       return <Settings settings={settings} />
     case 'dock':
       return <Dock settings={settings} />
+    case 'island':
+      return <Island settings={settings} />
+    case 'dashboard':
+      return <Dashboard settings={settings} />
     case 'start':
       return <Start settings={settings} />
     default:

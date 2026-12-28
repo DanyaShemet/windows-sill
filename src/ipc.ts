@@ -9,6 +9,7 @@ export interface Settings {
   appearance: Appearance
   blur: boolean
   trayShown: string[]
+  island: boolean
   dock: boolean
   dockWide: boolean
   start: boolean
@@ -43,6 +44,7 @@ export interface Catalog {
 
 export interface DockState {
   covered: boolean
+  top: boolean
   fullscreen: boolean
 }
 
@@ -84,6 +86,31 @@ export interface System {
   battery: { level: number; plugged: boolean } | null
   microphone: string[]
 }
+
+export interface Media {
+  title: string
+  artist: string
+  cover: string | null
+  playing: boolean
+  previous: boolean
+  next: boolean
+  seek: boolean
+  duration: number
+  position: number
+  at: number
+}
+
+export type MediaAction = 'toggle' | 'next' | 'previous' | { seek: number }
+
+export interface Channel {
+  id: string
+  name: string
+  level: number
+}
+
+export type QuickToggle = 'wifi' | 'bluetooth' | 'focus'
+
+export type Quick = Record<QuickToggle, boolean | null> & { cpu: number | null; memory: number | null }
 
 export interface Pane {
   x: number
@@ -134,5 +161,13 @@ export const ipc = {
   launchApp: (id: string) => invoke<void>('launch_app', { id }),
   openFile: (path: string) => invoke<void>('open_file', { path }),
   openWindowsSettings: (page: 'display' | 'sound' | 'all') => invoke<void>('open_windows_settings', { page }),
+  dashboard: (open: boolean) => invoke<void>('dashboard', { open }),
+  media: () => invoke<Media | null>('media_state'),
+  mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),
+  mixer: () => invoke<Channel[]>('mixer'),
+  setAppVolume: (id: string, level: number) => invoke<void>('set_app_volume', { id, level }),
+  setVolume: (level: number) => invoke<void>('set_volume', { level }),
+  quick: () => invoke<Quick>('quick_state'),
+  setQuick: (toggle: QuickToggle, on: boolean) => invoke<void>('set_quick', { toggle, on }),
   power: (action: PowerAction) => invoke<void>('power', { action }),
 }

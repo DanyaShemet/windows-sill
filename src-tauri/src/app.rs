@@ -3,7 +3,10 @@ use crate::{
     glass::{self, Pane},
     guard, icons, keyboard,
     launcher::{self, Catalog, Page, Power},
+    media::{self, Media},
+    mixer::{self, Channel},
     occupancy::DockState,
+    quick::{self, Quick, Toggle},
     settings::{self, Group, Settings},
     system::{self, System},
     tasks::{self, App},
@@ -12,8 +15,12 @@ use crate::{
     util::log,
 };
 use std::{
+    collections::HashMap,
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicIsize, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -34,6 +41,9 @@ const DOCK_WINDOW: f64 = 520.0;
 /// «Пуск» разом із полями для тіні та відстань від нижнього краю екрана.
 const START_WINDOW: (f64, f64) = (784.0, 608.0);
 const START_BOTTOM: f64 = 48.0;
+/// Острів і дашборд із місцем для тіні, згори монітора.
+const ISLAND_WINDOW: (f64, f64) = (500.0, 280.0);
+const DASHBOARD_WINDOW: (f64, f64) = (420.0, 800.0);
 
 struct Shell {
     path: PathBuf,
@@ -48,8 +58,11 @@ struct Shell {
     primary: Mutex<Option<BarPlace>>,
     dock: Mutex<DockState>,
     catalog: Mutex<Catalog>,
-    /// Коли «Пуск» востаннє сховався.
-    start_hidden: Mutex<Option<Instant>>,
+    media: Mutex<Option<Media>>,
+    /// Дашборд стоїть поруч із розгорнутим вікном, а не поверх.
+    docked: AtomicBool,
+    /// Коли «Пуск» і дашборд востаннє сховалися.
+    hidden: Mutex<HashMap<String, Instant>>,
     /// Вікно, з якого клавіатурою перейшли в смугу.
     before_bar: Mutex<Option<isize>>,
     /// Вікна смуг перебудовує лише один потік одночасно.
@@ -78,8 +91,20 @@ impl Listener for Notify {
         *self.0.state::<Shell>().dock.lock().unwrap() = state;
         if let Some(w) = self.0.get_webview_window("dock") {
             show_bar(&w, !state.fullscreen);
-            let _ = self.0.emit_to("dock", "dock-state", state);
         }
+        if let Some(w) = self.0.get_webview_window("island") {
+            show_bar(&w, !state.fullscreen);
+        }
+        if state.fullscreen {
+            // Вікно ховає головний потік, а потік смуг на нього не чекає.
+            let app = self.0.clone();
+            thread::spawn(move || hide_flyout(&app, "dashboard"));
+        }
+        let _ = self.0.emit("dock-state", state);
+    }
+
+    fn panel(&self, docked: bool) {
+        self.0.state::<Shell>().docked.store(docked, Ordering::Relaxed);
     }
 
     fn state(&self, index: usize, state: BarState) {
@@ -131,24 +156,34 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !(WS_EX_APPWINDOW.0 as isize) | extra.0 as isize);
     }
+    let bar = label.starts_with("bar-");
+    if label == "island" {
+        ISLAND.store(h.0 as isize, Ordering::Relaxed);
+    }
     let w = window.clone();
     // Підміняти обробник вікна можна лише з його потоку.
     let _ = window.run_on_main_thread(move || {
         let Some(h) = hwnd(&w) else { return };
         unsafe {
-            if !SetWindowSubclass(h, Some(without_frame), 1, 0).as_bool() {
+            if !SetWindowSubclass(h, Some(without_frame), 1, bar as usize).as_bool() {
                 log("window frame was not removed");
             }
             SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE));
             let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            if bar {
+                let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
         }
     });
     Some(window)
 }
 
+/// Острів стоїть над суцільною смугою, хоч яке з двох вікон з'явилося чи отримало клік останнім.
+static ISLAND: AtomicIsize = AtomicIsize::new(0);
+
 /// Обрізаному вікну Windows малює під блоками заголовок у старому стилі: навіть без `WS_CAPTION`, коли змінюється активність.
 /// tao до того ж повертає стилі рамки, тож прибираємо їх під час кожної зміни.
-extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
+extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, bar: usize) -> LRESULT {
     /// Недокументовані повідомлення, якими теми малюють заголовок і рамку.
     const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
     const WM_NCUAHDRAWFRAME: u32 = 0xAF;
@@ -157,6 +192,14 @@ extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
             WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => LRESULT(0),
             // -1: змінити активність, але нічого не перемальовувати.
             WM_NCACTIVATE => DefSubclassProc(h, msg, wp, LPARAM(-1)),
+            WM_WINDOWPOSCHANGING if bar != 0 => {
+                let island = HWND(ISLAND.load(Ordering::Relaxed) as *mut _);
+                let position = &mut *(lp.0 as *mut WINDOWPOS);
+                if !position.flags.contains(SWP_NOZORDER) && IsWindow(Some(island)).as_bool() {
+                    position.hwndInsertAfter = island;
+                }
+                DefSubclassProc(h, msg, wp, lp)
+            }
             WM_STYLECHANGING if wp.0 as i32 == GWL_STYLE.0 => {
                 let result = DefSubclassProc(h, msg, wp, lp);
                 (*(lp.0 as *mut STYLESTRUCT)).styleNew &= !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0;
@@ -167,7 +210,7 @@ extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
     }
 }
 
-/// Док і «Пуск» на основному моніторі. Вимкнений модуль не має вікна.
+/// Острів, дашборд, док і «Пуск» на основному моніторі. Вимкнений модуль не має вікна.
 fn sync_overlays(app: &AppHandle) {
     let shell = app.state::<Shell>();
     let _one = shell.building.lock().unwrap();
@@ -179,50 +222,70 @@ fn sync_overlays(app: &AppHandle) {
         let _ = w.set_position(PhysicalPosition::new(r.0, r.1));
         let _ = w.set_size(PhysicalSize::new(r.2 as u32, r.3 as u32));
     };
-    for (label, on) in [("dock", settings.dock), ("start", settings.start)] {
+    for (label, on) in [("island", settings.island), ("dashboard", settings.bar), ("dock", settings.dock), ("start", settings.start)] {
         if !on {
+            hide_flyout(app, label);
             if let Some(w) = app.get_webview_window(label) {
                 let _ = w.destroy();
             }
             continue;
         }
-        let Some(w) = overlay(app, label, label == "start") else { continue };
-        if label == "dock" {
-            put(&w, (m.left, m.bottom - px(DOCK_WINDOW), m.right - m.left, px(DOCK_WINDOW)));
-            let state = *shell.dock.lock().unwrap();
-            show_bar(&w, !state.fullscreen);
-        } else {
-            let height = px(START_WINDOW.1).min(m.bottom - m.top - px(START_BOTTOM));
-            put(&w, ((m.left + m.right - px(START_WINDOW.0)) / 2, m.bottom - px(START_BOTTOM) - height, px(START_WINDOW.0), height));
+        let Some(w) = overlay(app, label, matches!(label, "start" | "dashboard")) else { continue };
+        match label {
+            "dock" => put(&w, (m.left, m.bottom - px(DOCK_WINDOW), m.right - m.left, px(DOCK_WINDOW))),
+            "island" => put(&w, ((m.left + m.right - px(ISLAND_WINDOW.0)) / 2, m.top, px(ISLAND_WINDOW.0), px(ISLAND_WINDOW.1))),
+            "dashboard" => put(&w, (m.right - px(DASHBOARD_WINDOW.0), m.top, px(DASHBOARD_WINDOW.0), px(DASHBOARD_WINDOW.1).min(m.bottom - m.top))),
+            _ => {
+                let height = px(START_WINDOW.1).min(m.bottom - m.top - px(START_BOTTOM));
+                put(&w, ((m.left + m.right - px(START_WINDOW.0)) / 2, m.bottom - px(START_BOTTOM) - height, px(START_WINDOW.0), height));
+            }
+        }
+        if matches!(label, "dock" | "island") {
+            show_bar(&w, !shell.dock.lock().unwrap().fullscreen);
         }
     }
 }
 
-fn hide_start(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("start") else { return };
-    if w.is_visible().unwrap_or(false) {
-        let _ = w.hide();
-        *app.state::<Shell>().start_hidden.lock().unwrap() = Some(Instant::now());
-        let _ = app.emit("start-open", false);
+/// «Пуск» і дашборд: вікна, що відкриваються кнопкою.
+fn hide_flyout(app: &AppHandle, label: &str) {
+    let Some(w) = app.get_webview_window(label) else { return };
+    if !w.is_visible().unwrap_or(false) || matches!(label, "dock" | "island") {
+        return;
+    }
+    let _ = w.hide();
+    app.state::<Shell>().hidden.lock().unwrap().insert(label.into(), Instant::now());
+    let _ = app.emit(&format!("{label}-open"), false);
+    if label == "dashboard" {
+        set_panel(app, false);
     }
 }
 
-fn toggle_start(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("start") else { return };
+fn toggle_flyout(app: &AppHandle, label: &str) {
+    let Some(w) = app.get_webview_window(label) else { return };
     if w.is_visible().unwrap_or(false) {
-        hide_start(app);
+        hide_flyout(app, label);
         return;
     }
-    // Клік по кнопці «Пуск» спершу забирає фокус і ховає меню: вдруге відкривати його не треба.
-    let just_hidden = app.state::<Shell>().start_hidden.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(250));
+    // Клік по кнопці спершу забирає фокус і ховає вікно: вдруге відкривати його не треба.
+    let just_hidden = app.state::<Shell>().hidden.lock().unwrap().get(label).is_some_and(|t| t.elapsed() < Duration::from_millis(250));
     if just_hidden {
         return;
     }
-    let _ = app.emit("start-open", true);
+    let _ = app.emit(&format!("{label}-open"), true);
     let _ = w.show();
     tasks::take_foreground_right();
     let _ = w.set_focus();
-    launcher::refresh();
+    if label == "dashboard" {
+        set_panel(app, true);
+    } else {
+        launcher::refresh();
+    }
+}
+
+fn set_panel(app: &AppHandle, open: bool) {
+    if let Some(b) = app.state::<Shell>().bars.lock().unwrap().as_ref() {
+        b.set_panel(open);
+    }
 }
 
 /// Фокус клавіатури в смузі основного монітора. Escape повертає попереднє вікно.
@@ -301,7 +364,7 @@ fn open_settings(app: &AppHandle) {
         }
         let built = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
             .title("Sill")
-            .inner_size(960.0, 600.0)
+            .inner_size(960.0, 700.0)
             .min_inner_size(760.0, 520.0)
             .center()
             .decorations(false)
@@ -405,7 +468,50 @@ async fn catalog(shell: State<'_, Shell>) -> Result<Catalog, String> {
 
 #[tauri::command]
 async fn start_menu(app: AppHandle, open: bool) {
-    if open { toggle_start(&app) } else { hide_start(&app) }
+    if open { toggle_flyout(&app, "start") } else { hide_flyout(&app, "start") }
+}
+
+#[tauri::command]
+async fn dashboard(app: AppHandle, open: bool) {
+    if open { toggle_flyout(&app, "dashboard") } else { hide_flyout(&app, "dashboard") }
+}
+
+#[tauri::command]
+async fn media_state(shell: State<'_, Shell>) -> Result<Option<Media>, String> {
+    Ok(shell.media.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn media_action(action: media::Action) {
+    media::act(action);
+}
+
+#[tauri::command]
+async fn mixer() -> Vec<Channel> {
+    mixer::channels()
+}
+
+#[tauri::command]
+async fn set_app_volume(id: String, level: u8) -> Result<(), String> {
+    mixer::set(&id, level).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_volume(level: u8) {
+    system::set_volume(level);
+}
+
+#[tauri::command]
+async fn quick_state() -> Quick {
+    quick::read()
+}
+
+#[tauri::command]
+async fn set_quick(toggle: Toggle, on: bool) -> Result<(), String> {
+    quick::set(toggle, on).map_err(|e| {
+        log(format!("{toggle:?} was not changed: {e}"));
+        e.to_string()
+    })
 }
 
 #[tauri::command]
@@ -523,7 +629,8 @@ pub fn run(guard_pid: u32) {
         .invoke_handler(tauri::generate_handler![
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
-            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop
+            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
+            dashboard, media_state, media_action, mixer, set_app_volume, set_volume, quick_state, set_quick
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
@@ -541,7 +648,9 @@ pub fn run(guard_pid: u32) {
                 primary: Mutex::default(),
                 dock: Mutex::default(),
                 catalog: Mutex::default(),
-                start_hidden: Mutex::default(),
+                media: Mutex::default(),
+                docked: AtomicBool::default(),
+                hidden: Mutex::default(),
                 before_bar: Mutex::default(),
                 building: Mutex::default(),
             });
@@ -566,6 +675,13 @@ pub fn run(guard_pid: u32) {
                     *app.state::<Shell>().catalog.lock().unwrap() = catalog;
                 }
             });
+            media::start({
+                let app = app.handle().clone();
+                move |media| {
+                    let _ = app.emit("media", &media);
+                    *app.state::<Shell>().media.lock().unwrap() = media;
+                }
+            });
             system::start({
                 let app = app.handle().clone();
                 move |state| {
@@ -583,7 +699,9 @@ pub fn run(guard_pid: u32) {
     app.run(|app, event| match event {
         // Закриття вікна Sill не вимикає смугу.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
-        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "start" => hide_start(app),
+        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "start" => hide_flyout(app, "start"),
+        // Поруч із вікном дашборд лишається, поверх нього зникає, щойно переходиш деінде.
+        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "dashboard" && !app.state::<Shell>().docked.load(Ordering::Relaxed) => hide_flyout(app, "dashboard"),
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
             if let Some(h) = app.get_webview_window(&label).and_then(|w| hwnd(&w)) {
                 glass::forget(h);
