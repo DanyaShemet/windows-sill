@@ -98,7 +98,21 @@ fn straight([b, g, r, a]: [u8; 4]) -> [u8; 4] {
     [c(r), c(g), c(b), a]
 }
 
-pub fn from_icon(icon: HICON) -> Option<String> {
+/// Іконка просто з файлу програми: спільний кеш Windows після оновлення програми може довго віддавати стару.
+pub fn from_file(path: &str) -> Option<String> {
+    let mut icon = HICON::default();
+    unsafe {
+        let _ = SHDefExtractIconW(&HSTRING::from(path), 0, 0, Some(&mut icon), None, APP_ICON as u32);
+        if icon.is_invalid() {
+            return None;
+        }
+        let id = from_icon(icon, true);
+        let _ = DestroyIcon(icon);
+        id
+    }
+}
+
+pub fn from_icon(icon: HICON, keep: bool) -> Option<String> {
     let mut size = BITMAP::default();
     unsafe {
         let mut info = ICONINFO::default();
@@ -118,7 +132,7 @@ pub fn from_icon(icon: HICON) -> Option<String> {
     if !(1..=256).contains(&w) || !(1..=256).contains(&h) {
         return None;
     }
-    store(w as u32, h as u32, &with_alpha(&draw(icon, w, h, 0)?, &draw(icon, w, h, 255)?), false)
+    store(w as u32, h as u32, &with_alpha(&draw(icon, w, h, 0)?, &draw(icon, w, h, 255)?), keep)
 }
 
 /// Іконка, яку для файлу або програми показує сама Windows.

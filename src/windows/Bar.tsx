@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import logo from '../assets/logo.svg'
 import { Icon } from '../components/Icon'
 import { currentWindow, ipc, type Settings } from '../ipc'
 import { t } from '../strings'
@@ -50,6 +51,11 @@ export function Bar({ settings }: { settings: Settings }) {
       )}
       <div className={`${block} bar-right`} data-margin={SHADOW}>
         {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={hover || pinned} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}
+        {primary && (
+          <button type="button" className="tray-button hover" aria-label={t.bar.settings} title={t.bar.settings} onClick={() => void ipc.showSettings()}>
+            <img src={logo} width={20} height={20} alt="" draggable={false} />
+          </button>
+        )}
         {primary && system && <SystemPart system={system} />}
         <time className="bar-clock num" dateTime={now.toISOString()}>
           {formatBarDate(now)}

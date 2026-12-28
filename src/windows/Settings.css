@@ -46,16 +46,6 @@
   letter-spacing: -0.02em;
 }
 
-.settings-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--on);
-}
-
 .settings-nav {
   height: 44px;
   border-radius: 13px;

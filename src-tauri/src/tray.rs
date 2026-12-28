@@ -426,7 +426,7 @@ fn receive(items: &mut Vec<Item>, m: &Message) -> bool {
     }
     // Малюємо одразу: програма може знищити оригінал, щойно ми відповімо.
     if let Some(raw) = m.icon {
-        let icon = icons::from_icon(HICON(owner(raw).0));
+        let icon = icons::from_icon(HICON(owner(raw).0), false);
         if icon.is_some() && icon != item.icon {
             item.attention.icon_changed(icon.as_deref().unwrap_or_default(), Instant::now());
             item.icon = icon;

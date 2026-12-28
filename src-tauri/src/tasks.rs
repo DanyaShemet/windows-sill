@@ -266,7 +266,8 @@ pub fn describe(id: &str) -> (String, Option<String>) {
         described.map(text).unwrap_or_default()
     };
     let name = if name.is_empty() { Path::new(id).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { name };
-    (name, icons::from_item(&item))
+    let icon = if by_path { icons::from_file(id) } else { None };
+    (name, icon.or_else(|| icons::from_item(&item)))
 }
 
 // ---------- дії ----------

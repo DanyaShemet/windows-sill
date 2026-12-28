@@ -104,10 +104,6 @@ function Footer({ user }: { user: string }) {
         </>
       ) : (
         <>
-          {button('sill', t.start.sill, () => {
-            void ipc.showSettings()
-            close()
-          })}
           {button('display', t.start.display, settings('display'))}
           {button('sound', t.start.sound, settings('sound'))}
           {button('settings', t.start.settings, settings('all'))}

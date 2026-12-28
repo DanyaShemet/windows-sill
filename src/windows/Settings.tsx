@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import logo from '../assets/logo.svg'
 import { Icon, type IconName } from '../components/Icon'
 import { Segmented } from '../components/Segmented'
 import { Switch } from '../components/Switch'
@@ -46,9 +47,7 @@ export function Settings({ settings }: { settings: Values }) {
     <main className="settings glass" data-maximised={maximised}>
       <div className="settings-side" data-tauri-drag-region>
         <div className="settings-brand" data-tauri-drag-region>
-          <span className="settings-logo">
-            <Icon name="sill" size={22} />
-          </span>
+          <img src={logo} width={34} height={34} alt="" draggable={false} />
           {t.app}
         </div>
         <div className="settings-nav" aria-current="page">
