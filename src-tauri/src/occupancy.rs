@@ -5,7 +5,7 @@ use windows::{
     core::BOOL,
 };
 
-pub fn overlap(a: RECT, b: RECT) -> bool {
+fn overlap(a: RECT, b: RECT) -> bool {
     a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
 
@@ -35,7 +35,6 @@ pub struct AppWindow {
     pub rect: RECT,
     /// Без заголовка: лише таке вікно на весь монітор є повноекранним, а не розгорнутим.
     pub bare: bool,
-    pub maximized: bool,
 }
 
 /// Звичайні вікна програм, згори донизу.
@@ -76,7 +75,7 @@ fn app_window(h: HWND) -> Option<AppWindow> {
         let mut r = RECT::default();
         DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &raw mut r as *mut _, size_of::<RECT>() as u32).ok()?;
         let bare = GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 != WS_CAPTION.0;
-        (r.right - r.left > 1 && r.bottom - r.top > 1).then_some(AppWindow { rect: r, bare, maximized: IsZoomed(h).as_bool() })
+        (r.right - r.left > 1 && r.bottom - r.top > 1).then_some(AppWindow { rect: r, bare })
     }
 }
 
@@ -92,7 +91,7 @@ mod tests {
 
     #[test]
     fn dock_hides_only_when_its_place_is_taken() {
-        let state = |rect, bare| dock_state(&[AppWindow { rect, bare, maximized: false }], MONITOR, (900, 92), 58);
+        let state = |rect, bare| dock_state(&[AppWindow { rect, bare }], MONITOR, (900, 92), 58);
         assert_eq!(state(r(-336, -1440, 300, 0), false), DockState { top: true, ..Default::default() });
         assert_eq!(state(r(1000, -900, 2000, -92), false), DockState::default());
         assert_eq!(state(r(1000, -900, 2000, -91), false), DockState { covered: true, ..Default::default() });

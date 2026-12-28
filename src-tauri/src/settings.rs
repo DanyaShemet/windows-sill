@@ -14,17 +14,17 @@ pub enum Appearance {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// Без смуги немає трея й годинника, тому острів і док працюють лише разом із нею.
     pub bar: bool,
-    pub hide_taskbar: bool,
     pub appearance: Appearance,
     pub blur: bool,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
     pub island: bool,
+    /// Док разом із «Пуском» замінює рідну панель завдань.
     pub dock: bool,
     /// Док завжди показує всі програми.
     pub dock_wide: bool,
-    pub start: bool,
     /// `None`, доки програми не взято з рідної панелі завдань.
     pub dock_pins: Option<Vec<String>>,
     pub start_groups: Vec<Group>,
@@ -39,7 +39,7 @@ pub struct Group {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            bar: true, hide_taskbar: true, appearance: Appearance::System, blur: true, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, start: true, dock_pins: None, start_groups: Vec::new() }
+            bar: true, appearance: Appearance::System, blur: true, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, dock_pins: None, start_groups: Vec::new() }
     }
 }
 
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn round_trip() {
         let path = temp("round");
-        let s = Settings { hide_taskbar: false, appearance: Appearance::Dark, ..Default::default() };
+        let s = Settings { dock: false, appearance: Appearance::Dark, ..Default::default() };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
     }

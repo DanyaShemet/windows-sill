@@ -68,6 +68,8 @@ pub enum Power {
 pub enum Page {
     Display,
     Sound,
+    Wifi,
+    Bluetooth,
     All,
 }
 
@@ -123,6 +125,8 @@ pub fn open_settings(page: Page) {
         match page {
             Page::Display => "ms-settings:display",
             Page::Sound => "ms-settings:sound",
+            Page::Wifi => "ms-settings:network-wifi",
+            Page::Bluetooth => "ms-settings:bluetooth",
             Page::All => "ms-settings:",
         }
         .into(),

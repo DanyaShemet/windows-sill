@@ -2,7 +2,7 @@
 //! Усе живе в окремому потоці з власним циклом повідомлень.
 
 use crate::{
-    occupancy::{AppWindow, DockState, app_windows, dock_state, overlap, touches},
+    occupancy::{DockState, app_windows, dock_state, touches},
     recovery,
     tray::explorer_taskbar,
     util::log,
@@ -29,13 +29,9 @@ const FLOATING_ZONE: i32 = 58;
 /// Місце, де стоїть док: найбільша ширина й висота з відступом.
 const DOCK_ZONE: (i32, i32) = (720, 68);
 
-/// Дашборд із відступами, поки він стоїть поруч із розгорнутим вікном.
-const PANEL: i32 = 412;
-
 const CLASS: PCWSTR = w!("SillBarReserve");
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_CONFIGURE: u32 = WM_APP + 2;
-const WM_PANEL: u32 = WM_APP + 3;
 const TIMER_OCCUPANCY: usize = 1;
 const TIMER_REBUILD: usize = 2;
 const TIMER_VERIFY: usize = 3;
@@ -64,8 +60,6 @@ pub trait Listener: Send + 'static {
     /// Основний монітор. Приходить і тоді, коли смугу вимкнено.
     fn primary(&self, place: BarPlace);
     fn dock(&self, state: DockState);
-    /// Чи зарезервовано місце під дашборд.
-    fn panel(&self, docked: bool);
 }
 
 struct Reserve {
@@ -83,9 +77,6 @@ struct Context {
     attempts: u32,
     explorer: Option<HWND>,
     dock: Option<DockState>,
-    panel_open: bool,
-    /// Смуга праворуч, що звужує розгорнуті вікна.
-    panel: Option<(HWND, HMONITOR)>,
 }
 
 thread_local!(static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) });
@@ -111,13 +102,6 @@ impl Bars {
     pub fn configure(&self, enabled: bool, hide_taskbar: bool) {
         unsafe {
             let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_CONFIGURE, WPARAM(enabled as usize), LPARAM(hide_taskbar as isize));
-        }
-    }
-
-    /// Дашборд відкрито: розгорнуті вікна мають поступитися місцем.
-    pub fn set_panel(&self, open: bool) {
-        unsafe {
-            let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_PANEL, WPARAM(open as usize), LPARAM(0));
         }
     }
 
@@ -182,18 +166,13 @@ fn data(hwnd: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, uCallbackMessage: WM_APPBAR, ..Default::default() }
 }
 
-fn place(hwnd: HWND, monitor: HMONITOR, edge: u32) {
+fn place(hwnd: HWND, monitor: HMONITOR) {
     let full = monitor_info(monitor).rcMonitor;
     let mut d = data(hwnd);
-    d.uEdge = edge;
-    let size = px(if edge == ABE_TOP { BAR } else { PANEL }, monitor);
-    d.rc = if edge == ABE_TOP { RECT { bottom: full.top + size, ..full } } else { RECT { left: full.right - size, ..full } };
+    d.uEdge = ABE_TOP;
+    d.rc = RECT { bottom: full.top + px(BAR, monitor), ..full };
     send(ABM_QUERYPOS, &mut d);
-    if edge == ABE_TOP {
-        d.rc.bottom = d.rc.top + size;
-    } else {
-        d.rc.left = d.rc.right - size;
-    }
+    d.rc.bottom = d.rc.top + px(BAR, monitor);
     let mut now = RECT::default();
     unsafe {
         let _ = GetWindowRect(hwnd, &mut now);
@@ -209,7 +188,7 @@ fn place(hwnd: HWND, monitor: HMONITOR, edge: u32) {
     }
 }
 
-fn appbar_window(monitor: HMONITOR, edge: u32) -> Result<HWND> {
+fn reserve(monitor: HMONITOR) -> Result<Reserve> {
     let at = monitor_info(monitor).rcMonitor;
     // Explorer визначає монітор за положенням вікна під час реєстрації, тому створюємо його одразу там.
     let hwnd = unsafe {
@@ -219,56 +198,20 @@ fn appbar_window(monitor: HMONITOR, edge: u32) -> Result<HWND> {
         )?
     };
     send(ABM_NEW, &mut data(hwnd));
-    place(hwnd, monitor, edge);
-    Ok(hwnd)
-}
-
-fn reserve(monitor: HMONITOR) -> Result<Reserve> {
-    Ok(Reserve { hwnd: appbar_window(monitor, ABE_TOP)?, monitor, state: BarState { primary: is_primary(monitor), ..Default::default() } })
-}
-
-fn remove(hwnd: HWND) {
-    send(ABM_REMOVE, &mut data(hwnd));
-    unsafe {
-        let _ = DestroyWindow(hwnd);
-    }
+    place(hwnd, monitor);
+    Ok(Reserve { hwnd, monitor, state: BarState { primary: is_primary(monitor), ..Default::default() } })
 }
 
 fn release(reserves: Vec<Reserve>) {
     for r in reserves {
-        remove(r.hwnd);
-    }
-}
-
-fn release_panel() {
-    if let Some(Some((h, _))) = with(|c| c.panel.take()) {
-        remove(h);
-        with(|c| c.listener.panel(false));
-    }
-}
-
-/// Місце праворуч тримаємо лише тоді, коли є що звужувати: інакше Windows даремно посунула б іконки столу.
-fn update_panel(windows: &[AppWindow], primary: HMONITOR) {
-    let monitor = monitor_info(primary).rcMonitor;
-    let wanted = with(|c| c.panel_open) == Some(true) && windows.iter().any(|w| w.maximized && overlap(w.rect, monitor));
-    let docked = with(|c| c.panel.is_some()) == Some(true);
-    if docked && !wanted {
-        release_panel();
-    } else if wanted && !docked {
-        match appbar_window(primary, ABE_RIGHT) {
-            Ok(h) => {
-                with(|c| {
-                    c.panel = Some((h, primary));
-                    c.listener.panel(true);
-                });
-            }
-            Err(e) => log(format!("space for the dashboard was not reserved: {e}")),
+        send(ABM_REMOVE, &mut data(r.hwnd));
+        unsafe {
+            let _ = DestroyWindow(r.hwnd);
         }
     }
 }
 
 fn rebuild() {
-    release_panel();
     release(with(|c| std::mem::take(&mut c.reserves)).unwrap_or_default());
     let mut reserves = Vec::new();
     if with(|c| c.enabled) == Some(true) {
@@ -313,7 +256,7 @@ fn verify() {
                 send(ABM_REMOVE, &mut data(r.hwnd));
                 let _ = SetWindowPos(r.hwnd, None, at.left, at.top, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER);
                 send(ABM_NEW, &mut data(r.hwnd));
-                place(r.hwnd, r.monitor, ABE_TOP);
+                place(r.hwnd, r.monitor);
             }
         }
     });
@@ -340,7 +283,6 @@ fn update_occupancy() {
     });
     let Some(m) = monitors().into_iter().find(|m| is_primary(*m)) else { return };
     let state = dock_state(&windows, monitor_info(m).rcMonitor, (px(DOCK_ZONE.0, m), px(DOCK_ZONE.1, m)), px(FLOATING_ZONE, m));
-    update_panel(&windows, m);
     with(|c| {
         if c.dock.replace(state) != Some(state) {
             c.listener.dock(state);
@@ -358,7 +300,7 @@ fn run(listener: Box<dyn Listener>, ready: mpsc::Sender<Result<isize>>) {
             return;
         }
     };
-    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, hide_taskbar: false, attempts: 0, explorer: explorer_taskbar(), dock: None, panel_open: false, panel: None }));
+    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, hide_taskbar: false, attempts: 0, explorer: explorer_taskbar(), dock: None }));
     let hooks = [
         (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
         (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
@@ -379,7 +321,6 @@ fn run(listener: Box<dyn Listener>, ready: mpsc::Sender<Result<isize>>) {
             let _ = UnhookWinEvent(h);
         }
     }
-    release_panel();
     release(with(|c| std::mem::take(&mut c.reserves)).unwrap_or_default());
 }
 
@@ -417,9 +358,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 match wp.0 as u32 {
                     ABN_POSCHANGED => {
                         if let Some(Some(m)) = with(|c| c.reserves.iter().find(|r| r.hwnd == hwnd).map(|r| r.monitor)) {
-                            place(hwnd, m, ABE_TOP);
-                        } else if let Some(Some((_, m))) = with(|c| c.panel.filter(|p| p.0 == hwnd)) {
-                            place(hwnd, m, ABE_RIGHT);
+                            place(hwnd, m);
                         }
                     }
                     ABN_FULLSCREENAPP => change(Some(hwnd), |_, s| s.fullscreen = lp.0 != 0),
@@ -429,11 +368,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             }
             WM_CONFIGURE if is_main => {
                 configure(wp.0 != 0, lp.0 != 0);
-                return LRESULT(0);
-            }
-            WM_PANEL if is_main => {
-                with(|c| c.panel_open = wp.0 != 0);
-                update_occupancy();
                 return LRESULT(0);
             }
             WM_DISPLAYCHANGE if is_main => {

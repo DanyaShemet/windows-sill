@@ -19,7 +19,7 @@ use std::{
     path::PathBuf,
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicIsize, Ordering},
+        atomic::{AtomicIsize, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -59,8 +59,6 @@ struct Shell {
     dock: Mutex<DockState>,
     catalog: Mutex<Catalog>,
     media: Mutex<Option<Media>>,
-    /// Дашборд стоїть поруч із розгорнутим вікном, а не поверх.
-    docked: AtomicBool,
     /// Коли «Пуск» і дашборд востаннє сховалися.
     hidden: Mutex<HashMap<String, Instant>>,
     /// Вікно, з якого клавіатурою перейшли в смугу.
@@ -101,10 +99,6 @@ impl Listener for Notify {
             thread::spawn(move || hide_flyout(&app, "dashboard"));
         }
         let _ = self.0.emit("dock-state", state);
-    }
-
-    fn panel(&self, docked: bool) {
-        self.0.state::<Shell>().docked.store(docked, Ordering::Relaxed);
     }
 
     fn state(&self, index: usize, state: BarState) {
@@ -222,7 +216,8 @@ fn sync_overlays(app: &AppHandle) {
         let _ = w.set_position(PhysicalPosition::new(r.0, r.1));
         let _ = w.set_size(PhysicalSize::new(r.2 as u32, r.3 as u32));
     };
-    for (label, on) in [("island", settings.island), ("dashboard", settings.bar), ("dock", settings.dock), ("start", settings.start)] {
+    let dock = settings.bar && settings.dock;
+    for (label, on) in [("island", settings.bar && settings.island), ("dashboard", settings.bar), ("dock", dock), ("start", dock)] {
         if !on {
             hide_flyout(app, label);
             if let Some(w) = app.get_webview_window(label) {
@@ -255,9 +250,6 @@ fn hide_flyout(app: &AppHandle, label: &str) {
     let _ = w.hide();
     app.state::<Shell>().hidden.lock().unwrap().insert(label.into(), Instant::now());
     let _ = app.emit(&format!("{label}-open"), false);
-    if label == "dashboard" {
-        set_panel(app, false);
-    }
 }
 
 fn toggle_flyout(app: &AppHandle, label: &str) {
@@ -275,16 +267,8 @@ fn toggle_flyout(app: &AppHandle, label: &str) {
     let _ = w.show();
     tasks::take_foreground_right();
     let _ = w.set_focus();
-    if label == "dashboard" {
-        set_panel(app, true);
-    } else {
+    if label == "start" {
         launcher::refresh();
-    }
-}
-
-fn set_panel(app: &AppHandle, open: bool) {
-    if let Some(b) = app.state::<Shell>().bars.lock().unwrap().as_ref() {
-        b.set_panel(open);
     }
 }
 
@@ -407,7 +391,7 @@ fn apply(app: &AppHandle, settings: &Settings) {
         *tray = started.inspect_err(|e| log(format!("tray did not start: {e}"))).ok();
     }
     if let Some(b) = shell.bars.lock().unwrap().as_ref() {
-        b.configure(settings.bar, settings.hide_taskbar);
+        b.configure(settings.bar, settings.bar && settings.dock);
     }
 }
 
@@ -649,7 +633,6 @@ pub fn run(guard_pid: u32) {
                 dock: Mutex::default(),
                 catalog: Mutex::default(),
                 media: Mutex::default(),
-                docked: AtomicBool::default(),
                 hidden: Mutex::default(),
                 before_bar: Mutex::default(),
                 building: Mutex::default(),
@@ -699,9 +682,7 @@ pub fn run(guard_pid: u32) {
     app.run(|app, event| match event {
         // Закриття вікна Sill не вимикає смугу.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
-        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "start" => hide_flyout(app, "start"),
-        // Поруч із вікном дашборд лишається, поверх нього зникає, щойно переходиш деінде.
-        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "dashboard" && !app.state::<Shell>().docked.load(Ordering::Relaxed) => hide_flyout(app, "dashboard"),
+        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if matches!(label.as_str(), "start" | "dashboard") => hide_flyout(app, &label),
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
             if let Some(h) = app.get_webview_window(&label).and_then(|w| hwnd(&w)) {
                 glass::forget(h);

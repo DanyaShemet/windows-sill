@@ -16,9 +16,9 @@ const SAMPLES = 12
 const closed = async () => false
 const month = new Intl.DateTimeFormat('en-US', { month: 'long' })
 
-function Toggle({ icon, name, on, onClick }: { icon: IconName; name: string; on: boolean | null; onClick: () => void }) {
+function Toggle({ icon, name, on, onClick, onMore }: { icon: IconName; name: string; on: boolean | null; onClick: () => void; onMore?: () => void }) {
   return (
-    <button type="button" className="quick" aria-pressed={on ?? false} disabled={on === null} title={on === null ? t.dashboard.unavailable(name) : undefined} onClick={onClick}>
+    <button type="button" className="quick" aria-pressed={on ?? false} disabled={on === null} title={on === null ? t.dashboard.unavailable(name) : undefined} onClick={onClick} onContextMenu={onMore}>
       <Icon name={icon} />
       {name}
     </button>
@@ -70,8 +70,8 @@ export function Dashboard({ settings }: { settings: Settings }) {
   return (
     <section className="glass dashboard" data-solid={solid} data-open={open} data-margin={SHADOW} aria-label={d.label} onContextMenu={(e) => e.preventDefault()}>
       <div className="quicks">
-        <Toggle icon="wifi" name={d.wifi} on={quick?.wifi ?? null} onClick={() => flip('wifi')} />
-        <Toggle icon="bluetooth" name={d.bluetooth} on={quick?.bluetooth ?? null} onClick={() => flip('bluetooth')} />
+        <Toggle icon="wifi" name={d.wifi} on={quick?.wifi ?? null} onClick={() => flip('wifi')} onMore={() => void ipc.openWindowsSettings('wifi')} />
+        <Toggle icon="bluetooth" name={d.bluetooth} on={quick?.bluetooth ?? null} onClick={() => flip('bluetooth')} onMore={() => void ipc.openWindowsSettings('bluetooth')} />
         <Toggle icon="timer" name={d.focus} on={quick?.focus ?? null} onClick={() => flip('focus')} />
         <Toggle icon="moon" name={d.dark} on={dark} onClick={() => void ipc.setSettings({ ...settings, appearance: dark ? 'light' : 'dark' })} />
       </div>

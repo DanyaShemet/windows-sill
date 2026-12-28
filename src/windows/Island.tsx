@@ -187,8 +187,7 @@ export function Island({ settings }: { settings: Settings }) {
 
   const timing = focus.state !== 'idle'
   const view = trayOpen ? 'mini' : open ? 'big' : top ? 'strip' : 'small'
-  // Без смуги острів закривав би вікно.
-  const hidden = (view === 'mini' && !media && !timing) || (top && !settings.bar)
+  const hidden = view === 'mini' && !media && !timing
   useEffect(() => {
     if (hidden) setOpen(false)
   }, [hidden])

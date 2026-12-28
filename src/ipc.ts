@@ -5,14 +5,12 @@ export type Appearance = 'system' | 'light' | 'dark'
 
 export interface Settings {
   bar: boolean
-  hideTaskbar: boolean
   appearance: Appearance
   blur: boolean
   trayShown: string[]
   island: boolean
   dock: boolean
   dockWide: boolean
-  start: boolean
   dockPins: string[] | null
   startGroups: Group[]
 }
@@ -160,7 +158,7 @@ export const ipc = {
   startMenu: (open: boolean) => invoke<void>('start_menu', { open }),
   launchApp: (id: string) => invoke<void>('launch_app', { id }),
   openFile: (path: string) => invoke<void>('open_file', { path }),
-  openWindowsSettings: (page: 'display' | 'sound' | 'all') => invoke<void>('open_windows_settings', { page }),
+  openWindowsSettings: (page: 'display' | 'sound' | 'wifi' | 'bluetooth' | 'all') => invoke<void>('open_windows_settings', { page }),
   dashboard: (open: boolean) => invoke<void>('dashboard', { open }),
   media: () => invoke<Media | null>('media_state'),
   mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),

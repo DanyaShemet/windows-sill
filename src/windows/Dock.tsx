@@ -187,14 +187,10 @@ export function Dock({ settings }: { settings: Settings }) {
         onMouseEnter={enter}
         onMouseLeave={leave}
       >
-        {settings.start && (
-          <>
-            <button type="button" className="dock-start" aria-label={t.start.label} title={t.start.label} aria-expanded={startOpen} onClick={() => void ipc.startMenu(true)}>
-              <Icon name="start" size={18} />
-            </button>
-            {items.length > 0 && <span className="dock-line" />}
-          </>
-        )}
+        <button type="button" className="dock-start" aria-label={t.start.label} title={t.start.label} aria-expanded={startOpen} onClick={() => void ipc.startMenu(true)}>
+          <Icon name="start" size={18} />
+        </button>
+        {items.length > 0 && <span className="dock-line" />}
         {items.slice(0, pins).map(icon)}
         {pins > 0 && items.length > pins && (
           <span className="dock-line" data-moving={active} style={lineShift ? { transform: `translateX(${lineShift}px)` } : undefined} />

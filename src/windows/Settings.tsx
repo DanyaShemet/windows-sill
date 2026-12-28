@@ -75,17 +75,11 @@ export function Settings({ settings }: { settings: Values }) {
         <Row icon="bar" name={s.bar} hint={s.barHint}>
           <Switch label={s.bar} on={settings.bar} onChange={(bar) => change({ bar })} />
         </Row>
-        <Row icon="island" name={s.island} hint={s.islandHint}>
-          <Switch label={s.island} on={settings.island} onChange={(island) => change({ island })} />
+        <Row icon="island" name={s.island} hint={settings.bar ? s.islandHint : s.needsBar}>
+          <Switch label={s.island} on={settings.bar && settings.island} disabled={!settings.bar} onChange={(island) => change({ island })} />
         </Row>
-        <Row icon="dock" name={s.dock} hint={s.dockHint}>
-          <Switch label={s.dock} on={settings.dock} onChange={(dock) => change({ dock })} />
-        </Row>
-        <Row icon="search" name={s.start} hint={s.startHint}>
-          <Switch label={s.start} on={settings.start} onChange={(start) => change({ start })} />
-        </Row>
-        <Row icon="display" name={s.taskbar} hint={s.taskbarHint}>
-          <Switch label={s.taskbar} on={settings.hideTaskbar} onChange={(hideTaskbar) => change({ hideTaskbar })} />
+        <Row icon="dock" name={s.dock} hint={settings.bar ? s.dockHint : s.needsBar}>
+          <Switch label={s.dock} on={settings.bar && settings.dock} disabled={!settings.bar} onChange={(dock) => change({ dock })} />
         </Row>
         <Row icon="widgets" name={s.blur} hint={s.blurHint}>
           <Switch label={s.blur} on={settings.blur} onChange={(blur) => change({ blur })} />
