@@ -59,6 +59,10 @@ pub fn app_windows() -> Vec<AppWindow> {
     out
 }
 
+pub fn is_app_window(h: HWND) -> bool {
+    app_window(h).is_some()
+}
+
 fn app_window(h: HWND) -> Option<AppWindow> {
     unsafe {
         if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {

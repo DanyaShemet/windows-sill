@@ -1,5 +1,5 @@
 use crate::{
-    bars::{BarPlace, BarState, Bars, Listener},
+    bars::{BarPlace, BarState, Bars, Listener, WIDGETS},
     glass::{self, Pane},
     desktop::{self, Item},
     guard, icons, keyboard,
@@ -161,6 +161,9 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
     };
     if label == "island" {
         ISLAND.store(h.0 as isize, Ordering::Relaxed);
+    }
+    if level == Level::Desktop {
+        WIDGETS.store(h.0 as isize, Ordering::Relaxed);
     }
     let w = window.clone();
     // Підміняти обробник вікна можна лише з його потоку.

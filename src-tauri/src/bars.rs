@@ -2,7 +2,7 @@
 //! Усе живе в окремому потоці з власним циклом повідомлень.
 
 use crate::{
-    occupancy::{DockState, app_windows, dock_state, fullscreen, touches},
+    occupancy::{DockState, app_windows, dock_state, fullscreen, is_app_window, touches},
     recovery,
     tray::explorer_taskbar,
     util::log,
@@ -10,7 +10,11 @@ use crate::{
 use serde::Serialize;
 use std::{
     cell::RefCell,
-    sync::{OnceLock, mpsc},
+    sync::{
+        OnceLock,
+        atomic::{AtomicIsize, Ordering},
+        mpsc,
+    },
     thread::{self, JoinHandle},
 };
 use windows::{
@@ -275,6 +279,7 @@ fn change(f: impl Fn(&Reserve, &mut BarState)) {
 }
 
 fn update_occupancy() {
+    keep_above_desktop();
     let windows = app_windows();
     change(|r, s| {
         let monitor = monitor_info(r.monitor).rcMonitor;
@@ -289,6 +294,38 @@ fn update_occupancy() {
             c.listener.dock(state);
         }
     });
+}
+
+/// Вікно з віджетами. Його створює інтерфейс, а порядок вікон відстежує цей потік.
+pub static WIDGETS: AtomicIsize = AtomicIsize::new(0);
+
+/// Win+D піднімає сам стіл над звичайними вікнами, зокрема й над віджетами. Тоді ставимо їх одразу над ним,
+/// а коли програми повертаються, опускаємо під них.
+fn keep_above_desktop() {
+    let widgets = HWND(WIDGETS.load(Ordering::Relaxed) as *mut _);
+    let topmost = |h| unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    // Під час редагування віджети стоять над усім.
+    if !unsafe { IsWindow(Some(widgets)) }.as_bool() || topmost(widgets) {
+        return;
+    }
+    let Ok(desktop) = (unsafe { FindWindowW(w!("Progman"), None) }) else { return };
+    let above = |h| unsafe { GetWindow(h, GW_HWNDPREV) }.ok();
+    let mut next = above(desktop);
+    let mut covers_app = false;
+    while let Some(h) = next.filter(|&h| h != widgets) {
+        covers_app |= is_app_window(h);
+        next = above(h);
+    }
+    let after = match next {
+        None => above(desktop).filter(|&h| !topmost(h)).unwrap_or(HWND_TOP),
+        Some(_) if covers_app => HWND_BOTTOM,
+        Some(_) => return,
+    };
+    // Без WM_WINDOWPOSCHANGING: там вікно з віджетами завжди опускає себе донизу.
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_ASYNCWINDOWPOS;
+    unsafe {
+        let _ = SetWindowPos(widgets, Some(after), 0, 0, 0, 0, flags);
+    }
 }
 
 // ---------- потік ----------
