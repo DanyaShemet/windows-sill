@@ -74,6 +74,7 @@ struct Context {
     reserves: Vec<Reserve>,
     enabled: bool,
     hide_taskbar: bool,
+    hide_icons: bool,
     attempts: u32,
     explorer: Option<HWND>,
     dock: Option<DockState>,
@@ -99,9 +100,9 @@ impl Bars {
         Ok(Self { main, thread: Some(thread) })
     }
 
-    pub fn configure(&self, enabled: bool, hide_taskbar: bool) {
+    pub fn configure(&self, enabled: bool, hide_taskbar: bool, hide_icons: bool) {
         unsafe {
-            let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_CONFIGURE, WPARAM(enabled as usize), LPARAM(hide_taskbar as isize));
+            let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_CONFIGURE, WPARAM(enabled as usize), LPARAM(hide_taskbar as isize | (hide_icons as isize) << 1));
         }
     }
 
@@ -300,7 +301,7 @@ fn run(listener: Box<dyn Listener>, ready: mpsc::Sender<Result<isize>>) {
             return;
         }
     };
-    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, hide_taskbar: false, attempts: 0, explorer: explorer_taskbar(), dock: None }));
+    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, hide_taskbar: false, hide_icons: false, attempts: 0, explorer: explorer_taskbar(), dock: None }));
     let hooks = [
         (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
         (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
@@ -367,7 +368,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 return LRESULT(0);
             }
             WM_CONFIGURE if is_main => {
-                configure(wp.0 != 0, lp.0 != 0);
+                configure(wp.0 != 0, lp.0 & 1 != 0);
+                show_icons(lp.0 & 2 == 0);
                 return LRESULT(0);
             }
             WM_DISPLAYCHANGE if is_main => {
@@ -391,6 +393,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                         EXPLORER_STARTING.set(false);
                         if with(|c| c.hide_taskbar) == Some(true) && let Err(e) = recovery::hide_taskbar() {
                             log(format!("taskbar was not hidden: {e}"));
+                        }
+                        if with(|c| c.hide_icons) == Some(true) {
+                            hide_icons();
                         }
                         rebuild();
                     }
@@ -422,6 +427,19 @@ thread_local!(static EXPLORER_STARTING: std::cell::Cell<bool> = const { std::cel
 
 fn starting() -> bool {
     EXPLORER_STARTING.get()
+}
+
+fn hide_icons() {
+    if let Err(e) = recovery::hide_icons() {
+        log(format!("desktop icons were not hidden: {e}"));
+    }
+}
+
+fn show_icons(show: bool) {
+    if with(|c| std::mem::replace(&mut c.hide_icons, !show)) == Some(!show) {
+        return;
+    }
+    if show { recovery::show_icons() } else { hide_icons() }
 }
 
 fn configure(enabled: bool, hide_taskbar: bool) {

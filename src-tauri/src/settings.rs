@@ -18,6 +18,13 @@ pub struct Settings {
     pub bar: bool,
     pub appearance: Appearance,
     pub blur: bool,
+    /// Панель іконок біля лівого краю замість іконок на столі.
+    pub icons: bool,
+    /// Панель іконок не ховається.
+    pub icons_open: bool,
+    pub widgets: bool,
+    /// `None`, доки стіл не змінювали: розкладку підбирає інтерфейс під розмір екрана.
+    pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
     pub island: bool,
@@ -30,6 +37,30 @@ pub struct Settings {
     pub start_groups: Vec<Group>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Clock,
+    Music,
+    Cpu,
+    Memory,
+    Battery,
+}
+
+/// Положення й розмір у клітинках сітки.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Widget {
+    pub id: u32,
+    pub kind: Kind,
+    pub c: u32,
+    pub r: u32,
+    pub w: u32,
+    pub h: u32,
+    /// Прозорість, відсотки.
+    pub alpha: u8,
+    pub radius: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub name: String,
@@ -39,7 +70,7 @@ pub struct Group {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            bar: true, appearance: Appearance::System, blur: true, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, dock_pins: None, start_groups: Vec::new() }
+            bar: true, appearance: Appearance::System, blur: true, icons: true, icons_open: false, widgets: true, layout: None, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, dock_pins: None, start_groups: Vec::new() }
     }
 }
 

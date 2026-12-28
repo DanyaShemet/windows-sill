@@ -5,6 +5,10 @@ export type Appearance = 'system' | 'light' | 'dark'
 
 export interface Settings {
   bar: boolean
+  icons: boolean
+  iconsOpen: boolean
+  widgets: boolean
+  layout: Widget[] | null
   appearance: Appearance
   blur: boolean
   trayShown: string[]
@@ -13,6 +17,25 @@ export interface Settings {
   dockWide: boolean
   dockPins: string[] | null
   startGroups: Group[]
+}
+
+export type WidgetKind = 'clock' | 'music' | 'cpu' | 'memory' | 'battery'
+
+export interface Widget {
+  id: number
+  kind: WidgetKind
+  c: number
+  r: number
+  w: number
+  h: number
+  alpha: number
+  radius: number
+}
+
+export interface DesktopItem {
+  id: string
+  name: string
+  icon: string | null
 }
 
 export interface Group {
@@ -43,6 +66,7 @@ export interface Catalog {
 export interface DockState {
   covered: boolean
   top: boolean
+  desktop_hidden: boolean
   fullscreen: boolean
 }
 
@@ -81,7 +105,7 @@ export interface System {
   language: { short: string; name: string } | null
   network: { name: string; wifi: boolean; bars: number; internet: boolean } | null
   volume: { level: number; muted: boolean } | null
-  battery: { level: number; plugged: boolean } | null
+  battery: { level: number; plugged: boolean; minutes: number | null } | null
   microphone: string[]
 }
 
@@ -93,12 +117,14 @@ export interface Media {
   previous: boolean
   next: boolean
   seek: boolean
+  shuffle: boolean | null
+  repeat: boolean | null
   duration: number
   position: number
   at: number
 }
 
-export type MediaAction = 'toggle' | 'next' | 'previous' | { seek: number }
+export type MediaAction = 'toggle' | 'next' | 'previous' | { seek: number } | { shuffle: boolean } | { repeat: boolean }
 
 export interface Channel {
   id: string
@@ -108,7 +134,12 @@ export interface Channel {
 
 export type QuickToggle = 'wifi' | 'bluetooth' | 'focus'
 
-export type Quick = Record<QuickToggle, boolean | null> & { cpu: number | null; memory: number | null }
+export type Quick = Record<QuickToggle, boolean | null>
+
+export interface Load {
+  cpu: number | null
+  memory: { used: number; total: number } | null
+}
 
 export interface Pane {
   x: number
@@ -167,5 +198,9 @@ export const ipc = {
   setVolume: (level: number) => invoke<void>('set_volume', { level }),
   quick: () => invoke<Quick>('quick_state'),
   setQuick: (toggle: QuickToggle, on: boolean) => invoke<void>('set_quick', { toggle, on }),
+  load: () => invoke<Load>('load'),
+  desktopItems: () => invoke<DesktopItem[]>('desktop_items'),
+  desktopMenu: (id: string) => invoke<void>('desktop_menu', { id }),
+  editDesktop: (on: boolean) => invoke<void>('edit_desktop', { on }),
   power: (action: PowerAction) => invoke<void>('power', { action }),
 }

@@ -37,9 +37,9 @@ export function songPosition(m: { position: number; at: number; duration: number
   return Math.min(m.position + passed, m.duration)
 }
 
-/** Клітинки місяця з понеділка: спершу порожні, далі числа. */
-export function monthCells(date: Date): (number | null)[] {
-  const before = (new Date(date.getFullYear(), date.getMonth(), 1).getDay() + 6) % 7
-  const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
-  return [...Array<null>(before).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)]
+/** Шість тижнів із понеділка: місяць, зсунутий на `shift`, і дні сусідніх. */
+export function monthDays(today: Date, shift: number): Date[] {
+  const first = new Date(today.getFullYear(), today.getMonth() + shift, 1)
+  const before = (first.getDay() + 6) % 7
+  return Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), i + 1 - before))
 }

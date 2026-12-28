@@ -1,4 +1,4 @@
-//! Дані дашборда: Wi-Fi, Bluetooth, «не турбувати», процесор і пам'ять. Читається на вимогу, доки дашборд видно.
+//! Дані дашборда й віджетів: Wi-Fi, Bluetooth, «не турбувати», процесор і пам'ять. Читаються на вимогу, доки їх видно.
 
 use crate::util::text;
 use serde::{Deserialize, Serialize};
@@ -21,9 +21,20 @@ pub struct Quick {
     wifi: Option<bool>,
     bluetooth: Option<bool>,
     focus: Option<bool>,
-    /// Завантаження потребує двох вимірювань, тому першого разу немає.
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Load {
+    /// Потребує двох вимірювань, тому першого разу немає.
     cpu: Option<u8>,
-    memory: Option<u8>,
+    memory: Option<Memory>,
+}
+
+/// Байти.
+#[derive(Clone, Debug, Serialize)]
+pub struct Memory {
+    used: u64,
+    total: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -39,7 +50,11 @@ pub fn read() -> Quick {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
     let state = |kind| radio(kind).ok()?.State().ok().filter(|s| *s != RadioState::Disabled).map(|s| s == RadioState::On);
-    Quick { wifi: state(RadioKind::WiFi), bluetooth: state(RadioKind::Bluetooth), focus: focus().ok(), cpu: cpu(), memory: memory() }
+    Quick { wifi: state(RadioKind::WiFi), bluetooth: state(RadioKind::Bluetooth), focus: focus().ok() }
+}
+
+pub fn load() -> Load {
+    Load { cpu: cpu(), memory: memory() }
 }
 
 pub fn set(toggle: Toggle, on: bool) -> Result<()> {
@@ -95,17 +110,23 @@ struct Times {
     /// Час ядра вже містить простій.
     total: u64,
     at: Instant,
+    busy: Option<u8>,
 }
 
 fn cpu() -> Option<u8> {
     static LAST: Mutex<Option<Times>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    // Дашборд і віджети питають незалежно, а за частку секунди вимірювання неточне.
+    if let Some(l) = last.as_ref().filter(|l| l.at.elapsed() < Duration::from_millis(700)) {
+        return l.busy;
+    }
     let (mut idle, mut kernel, mut user) = Default::default();
     unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)).ok()? };
     let ticks = |t: FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
-    let now = Times { idle: ticks(idle), total: ticks(kernel) + ticks(user), at: Instant::now() };
-    let mut last = LAST.lock().unwrap();
-    // Після перерви це було б середнє за весь час, поки дашборд закритий.
-    let value = last.as_ref().filter(|l| l.at.elapsed() < Duration::from_secs(5)).and_then(|l| busy(now.idle - l.idle, now.total - l.total));
+    let mut now = Times { idle: ticks(idle), total: ticks(kernel) + ticks(user), at: Instant::now(), busy: None };
+    // Після перерви це було б середнє за весь час, поки ніхто не питав.
+    now.busy = last.as_ref().filter(|l| l.at.elapsed() < Duration::from_secs(5)).and_then(|l| busy(now.idle - l.idle, now.total - l.total));
+    let value = now.busy;
     *last = Some(now);
     value
 }
@@ -114,10 +135,10 @@ fn busy(idle: u64, total: u64) -> Option<u8> {
     (total > 0).then(|| (100 - (idle.min(total) * 100 + total / 2) / total) as u8)
 }
 
-fn memory() -> Option<u8> {
+fn memory() -> Option<Memory> {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     unsafe { GlobalMemoryStatusEx(&mut m).ok()? };
-    Some(m.dwMemoryLoad as u8)
+    Some(Memory { used: m.ullTotalPhys - m.ullAvailPhys, total: m.ullTotalPhys })
 }
 
 #[cfg(test)]

@@ -48,6 +48,8 @@ pub struct Volume {
 pub struct Battery {
     pub level: u8,
     pub plugged: bool,
+    /// Скільки ще працюватиме, якщо Windows уже порахувала.
+    pub minutes: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -291,7 +293,7 @@ fn battery() -> Option<Battery> {
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s).ok()? };
     // 128: батареї немає, 255: стан невідомий.
-    (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some(Battery { level: s.BatteryLifePercent, plugged: s.ACLineStatus == 1 })
+    (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some(Battery { level: s.BatteryLifePercent, plugged: s.ACLineStatus == 1, minutes: (s.BatteryLifeTime != u32::MAX).then_some(s.BatteryLifeTime / 60) })
 }
 
 // ---------- мікрофон ----------

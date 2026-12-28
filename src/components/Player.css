@@ -1,0 +1,28 @@
+.cover {
+  flex: none;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--fill);
+}
+
+.round {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.round-main {
+  background: var(--ink);
+  color: var(--solid);
+}
+
+.round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.controls {
+  display: flex;
+}

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ipc, type Pane } from './ipc'
 
 const SETTLED_FRAMES = 6
-const PANES = '.glass, .surface, .dock-edge'
+const PANES = '.glass, .surface, .dock-edge, .bare'
 
 function measure(): Pane[] {
   return [...document.querySelectorAll<HTMLElement>(PANES)].map((el) => {
@@ -54,7 +54,7 @@ export function useGlass(blur: boolean) {
       wake()
     }
     const changes = new MutationObserver(watch)
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-solid', 'data-hidden', 'data-open', 'data-view'] })
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-solid', 'data-hidden', 'data-open', 'data-view', 'data-at'] })
     addEventListener('resize', wake)
     watch()
     return () => {

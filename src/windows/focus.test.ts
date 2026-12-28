@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addTime, clock, FOCUS, type Focus, monthCells, songPosition, timeLeft, toggleFocus } from './focus'
+import { addTime, clock, FOCUS, type Focus, monthDays, songPosition, timeLeft, toggleFocus } from './focus'
 
 test('focus timer keeps the time left through a pause', () => {
   const started = toggleFocus({ state: 'idle' }, 1000)
@@ -22,9 +22,12 @@ test('song position moves only while playing and stops at the end', () => {
   expect(songPosition(song, 90_000)).toBe(100)
 })
 
-test('month starts on Monday', () => {
-  const december = monthCells(new Date(2026, 11, 28))
-  expect(december.indexOf(1)).toBe(1)
-  expect(december.at(-1)).toBe(31)
-  expect(monthCells(new Date(2026, 1, 10))).toHaveLength(6 + 28)
+test('month grid starts on Monday and crosses the year', () => {
+  const today = new Date(2026, 11, 29)
+  const december = monthDays(today, 0)
+  expect(december).toHaveLength(42)
+  expect(december[0]).toEqual(new Date(2026, 10, 30))
+  expect(december[1]).toEqual(new Date(2026, 11, 1))
+  expect(monthDays(today, 1)[4]).toEqual(new Date(2027, 0, 1))
+  expect(monthDays(new Date(2026, 0, 31), 1).filter((d) => d.getMonth() === 1)).toHaveLength(28)
 })

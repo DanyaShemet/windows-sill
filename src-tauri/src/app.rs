@@ -1,12 +1,13 @@
 use crate::{
     bars::{BarPlace, BarState, Bars, Listener},
     glass::{self, Pane},
+    desktop::{self, Item},
     guard, icons, keyboard,
     launcher::{self, Catalog, Page, Power},
     media::{self, Media},
     mixer::{self, Channel},
     occupancy::DockState,
-    quick::{self, Quick, Toggle},
+    quick::{self, Load, Quick, Toggle},
     settings::{self, Group, Settings},
     system::{self, System},
     tasks::{self, App},
@@ -19,7 +20,7 @@ use std::{
     path::PathBuf,
     sync::{
         Mutex,
-        atomic::{AtomicIsize, Ordering},
+        atomic::{AtomicBool, AtomicIsize, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -59,6 +60,7 @@ struct Shell {
     dock: Mutex<DockState>,
     catalog: Mutex<Catalog>,
     media: Mutex<Option<Media>>,
+    desktop_items: Mutex<Vec<Item>>,
     /// Коли «Пуск» і дашборд востаннє сховалися.
     hidden: Mutex<HashMap<String, Instant>>,
     /// Вікно, з якого клавіатурою перейшли в смугу.
@@ -136,7 +138,7 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
         .shadow(false)
         .transparent(true)
         .resizable(false)
-        .always_on_top(true)
+        .always_on_top(label != "desktop")
         .skip_taskbar(true)
         .focused(false)
         .visible(false)
@@ -150,7 +152,11 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !(WS_EX_APPWINDOW.0 as isize) | extra.0 as isize);
     }
-    let bar = label.starts_with("bar-");
+    let level = match label {
+        "desktop" => Level::Desktop,
+        l if l.starts_with("bar-") => Level::Bar,
+        _ => Level::Top,
+    };
     if label == "island" {
         ISLAND.store(h.0 as isize, Ordering::Relaxed);
     }
@@ -159,25 +165,37 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
     let _ = window.run_on_main_thread(move || {
         let Some(h) = hwnd(&w) else { return };
         unsafe {
-            if !SetWindowSubclass(h, Some(without_frame), 1, bar as usize).as_bool() {
+            if !SetWindowSubclass(h, Some(without_frame), 1, level as usize).as_bool() {
                 log("window frame was not removed");
             }
             SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE));
             let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            if bar {
-                let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if level != Level::Top {
+                let _ = SetWindowPos(h, Some(if level == Level::Bar { HWND_TOPMOST } else { HWND_BOTTOM }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
         }
     });
     Some(window)
 }
 
+/// Де вікно тримається серед інших.
+#[derive(Clone, Copy, PartialEq)]
+enum Level {
+    Top,
+    /// Під островом, але над програмами.
+    Bar,
+    /// Над шпалерами, під усіма програмами. Під час редагування столу над усім.
+    Desktop,
+}
+
+static EDITING: AtomicBool = AtomicBool::new(false);
+
 /// Острів стоїть над суцільною смугою, хоч яке з двох вікон з'явилося чи отримало клік останнім.
 static ISLAND: AtomicIsize = AtomicIsize::new(0);
 
 /// Обрізаному вікну Windows малює під блоками заголовок у старому стилі: навіть без `WS_CAPTION`, коли змінюється активність.
 /// tao до того ж повертає стилі рамки, тож прибираємо їх під час кожної зміни.
-extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, bar: usize) -> LRESULT {
+extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, level: usize) -> LRESULT {
     /// Недокументовані повідомлення, якими теми малюють заголовок і рамку.
     const WM_NCUAHDRAWCAPTION: u32 = 0xAE;
     const WM_NCUAHDRAWFRAME: u32 = 0xAF;
@@ -186,11 +204,18 @@ extern "system" fn without_frame(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
             WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => LRESULT(0),
             // -1: змінити активність, але нічого не перемальовувати.
             WM_NCACTIVATE => DefSubclassProc(h, msg, wp, LPARAM(-1)),
-            WM_WINDOWPOSCHANGING if bar != 0 => {
+            WM_WINDOWPOSCHANGING if level == Level::Bar as usize => {
                 let island = HWND(ISLAND.load(Ordering::Relaxed) as *mut _);
                 let position = &mut *(lp.0 as *mut WINDOWPOS);
                 if !position.flags.contains(SWP_NOZORDER) && IsWindow(Some(island)).as_bool() {
                     position.hwndInsertAfter = island;
+                }
+                DefSubclassProc(h, msg, wp, lp)
+            }
+            WM_WINDOWPOSCHANGING if level == Level::Desktop as usize => {
+                let position = &mut *(lp.0 as *mut WINDOWPOS);
+                if !position.flags.contains(SWP_NOZORDER) {
+                    position.hwndInsertAfter = if EDITING.load(Ordering::Relaxed) { HWND_TOPMOST } else { HWND_BOTTOM };
                 }
                 DefSubclassProc(h, msg, wp, lp)
             }
@@ -217,7 +242,7 @@ fn sync_overlays(app: &AppHandle) {
         let _ = w.set_size(PhysicalSize::new(r.2 as u32, r.3 as u32));
     };
     let dock = settings.bar && settings.dock;
-    for (label, on) in [("island", settings.bar && settings.island), ("dashboard", settings.bar), ("dock", dock), ("start", dock)] {
+    for (label, on) in [("desktop", settings.widgets || settings.icons), ("island", settings.bar && settings.island), ("dashboard", settings.bar), ("dock", dock), ("start", dock)] {
         if !on {
             hide_flyout(app, label);
             if let Some(w) = app.get_webview_window(label) {
@@ -228,6 +253,7 @@ fn sync_overlays(app: &AppHandle) {
         let Some(w) = overlay(app, label, matches!(label, "start" | "dashboard")) else { continue };
         match label {
             "dock" => put(&w, (m.left, m.bottom - px(DOCK_WINDOW), m.right - m.left, px(DOCK_WINDOW))),
+            "desktop" => put(&w, (m.left, m.top, m.right - m.left, m.bottom - m.top)),
             "island" => put(&w, ((m.left + m.right - px(ISLAND_WINDOW.0)) / 2, m.top, px(ISLAND_WINDOW.0), px(ISLAND_WINDOW.1))),
             "dashboard" => put(&w, (m.right - px(DASHBOARD_WINDOW.0), m.top, px(DASHBOARD_WINDOW.0), px(DASHBOARD_WINDOW.1).min(m.bottom - m.top))),
             _ => {
@@ -235,7 +261,9 @@ fn sync_overlays(app: &AppHandle) {
                 put(&w, ((m.left + m.right - px(START_WINDOW.0)) / 2, m.bottom - px(START_BOTTOM) - height, px(START_WINDOW.0), height));
             }
         }
-        if matches!(label, "dock" | "island") {
+        if label == "desktop" {
+            show_bar(&w, true);
+        } else if matches!(label, "dock" | "island") {
             show_bar(&w, !shell.dock.lock().unwrap().fullscreen);
         }
     }
@@ -244,7 +272,7 @@ fn sync_overlays(app: &AppHandle) {
 /// «Пуск» і дашборд: вікна, що відкриваються кнопкою.
 fn hide_flyout(app: &AppHandle, label: &str) {
     let Some(w) = app.get_webview_window(label) else { return };
-    if !w.is_visible().unwrap_or(false) || matches!(label, "dock" | "island") {
+    if !w.is_visible().unwrap_or(false) || matches!(label, "dock" | "island" | "desktop") {
         return;
     }
     let _ = w.hide();
@@ -391,7 +419,7 @@ fn apply(app: &AppHandle, settings: &Settings) {
         *tray = started.inspect_err(|e| log(format!("tray did not start: {e}"))).ok();
     }
     if let Some(b) = shell.bars.lock().unwrap().as_ref() {
-        b.configure(settings.bar, settings.bar && settings.dock);
+        b.configure(settings.bar, settings.bar && settings.dock, settings.icons);
     }
 }
 
@@ -453,6 +481,38 @@ async fn catalog(shell: State<'_, Shell>) -> Result<Catalog, String> {
 #[tauri::command]
 async fn start_menu(app: AppHandle, open: bool) {
     if open { toggle_flyout(&app, "start") } else { hide_flyout(&app, "start") }
+}
+
+#[tauri::command]
+async fn desktop_items(shell: State<'_, Shell>) -> Result<Vec<Item>, String> {
+    Ok(shell.desktop_items.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn desktop_menu(id: String) {
+    desktop::show_menu(id);
+}
+
+/// Редагування столу: вікно з віджетами тимчасово стає над програмами.
+#[tauri::command]
+async fn edit_desktop(app: AppHandle, on: bool) {
+    let Some(w) = app.get_webview_window("desktop") else { return };
+    EDITING.store(on, Ordering::Relaxed);
+    let _ = app.emit("desktop-edit", on);
+    if let Some(h) = hwnd(&w) {
+        unsafe {
+            let _ = SetWindowPos(h, Some(if on { HWND_TOPMOST } else { HWND_BOTTOM }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+    if on {
+        tasks::take_foreground_right();
+        let _ = w.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn load() -> Load {
+    quick::load()
 }
 
 #[tauri::command]
@@ -614,7 +674,8 @@ pub fn run(guard_pid: u32) {
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
-            dashboard, media_state, media_action, mixer, set_app_volume, set_volume, quick_state, set_quick
+            dashboard, media_state, media_action, mixer, set_app_volume, set_volume, quick_state, set_quick,
+            desktop_items, desktop_menu, edit_desktop, load
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
@@ -633,6 +694,7 @@ pub fn run(guard_pid: u32) {
                 dock: Mutex::default(),
                 catalog: Mutex::default(),
                 media: Mutex::default(),
+                desktop_items: Mutex::default(),
                 hidden: Mutex::default(),
                 before_bar: Mutex::default(),
                 building: Mutex::default(),
@@ -656,6 +718,13 @@ pub fn run(guard_pid: u32) {
                     import_pins(&app, &catalog);
                     let _ = app.emit("catalog", &catalog);
                     *app.state::<Shell>().catalog.lock().unwrap() = catalog;
+                }
+            });
+            desktop::start({
+                let app = app.handle().clone();
+                move |items| {
+                    let _ = app.emit("desktop-items", &items);
+                    *app.state::<Shell>().desktop_items.lock().unwrap() = items;
                 }
             });
             media::start({

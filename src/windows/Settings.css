@@ -116,6 +116,14 @@
   min-width: 0;
 }
 
+.settings-button {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-weight: 500;
+  background: var(--fill);
+}
+
 .settings-name {
   font-weight: 500;
   font-size: 15px;

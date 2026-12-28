@@ -5,6 +5,7 @@ import { useAppearance } from './useAppearance'
 import { useBackendValue } from './useBackendValue'
 import { Bar } from './windows/Bar'
 import { Dashboard } from './windows/Dashboard'
+import { Desktop } from './windows/Desktop'
 import { Dock } from './windows/Dock'
 import { Island } from './windows/Island'
 import { Settings } from './windows/Settings'
@@ -17,6 +18,8 @@ function App() {
   switch (currentWindow.label) {
     case 'settings':
       return <Settings settings={settings} />
+    case 'desktop':
+      return <Desktop settings={settings} />
     case 'dock':
       return <Dock settings={settings} />
     case 'island':

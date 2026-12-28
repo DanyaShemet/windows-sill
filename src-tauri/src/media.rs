@@ -16,6 +16,7 @@ use windows::{
         GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     },
+    Media::MediaPlaybackAutoRepeatMode,
     Storage::Streams::{DataReader, IRandomAccessStreamReference},
     Win32::System::Com::*,
     core::*,
@@ -35,6 +36,9 @@ pub struct Media {
     pub previous: bool,
     pub next: bool,
     pub seek: bool,
+    /// `None`, якщо програма цього не вміє.
+    pub shuffle: Option<bool>,
+    pub repeat: Option<bool>,
     /// Секунди. Нуль, якщо програма не каже тривалості.
     pub duration: f64,
     pub position: f64,
@@ -49,6 +53,8 @@ pub enum Action {
     Next,
     Previous,
     Seek(f64),
+    Shuffle(bool),
+    Repeat(bool),
 }
 
 enum Event {
@@ -175,6 +181,8 @@ fn read(session: &Session) -> Result<Media> {
         previous: controls.IsPreviousEnabled()?,
         next: controls.IsNextEnabled()?,
         seek: controls.IsPlaybackPositionEnabled()?,
+        shuffle: controls.IsShuffleEnabled()?.then(|| info.IsShuffleActive().and_then(|v| v.Value()).unwrap_or(false)),
+        repeat: controls.IsRepeatEnabled()?.then(|| info.AutoRepeatMode().and_then(|v| v.Value()).is_ok_and(|m| m != MediaPlaybackAutoRepeatMode::None)),
         duration: (timeline.EndTime()?.duration - start).max(0) as f64 / TICKS,
         position: (timeline.Position()?.duration - start).max(0) as f64 / TICKS,
         at: timeline.LastUpdatedTime()?.universal_time / 10_000 - EPOCH,
@@ -199,6 +207,8 @@ fn perform(session: &Session, action: Action) -> Result<()> {
         Action::Toggle => session.TryTogglePlayPauseAsync()?,
         Action::Next => session.TrySkipNextAsync()?,
         Action::Previous => session.TrySkipPreviousAsync()?,
+        Action::Shuffle(on) => session.TryChangeShuffleActiveAsync(on)?,
+        Action::Repeat(on) => session.TryChangeAutoRepeatModeAsync(if on { MediaPlaybackAutoRepeatMode::List } else { MediaPlaybackAutoRepeatMode::None })?,
         Action::Seek(seconds) => {
             let start = session.GetTimelineProperties()?.StartTime()?.duration;
             session.TryChangePlaybackPositionAsync(start + (seconds * TICKS) as i64)?

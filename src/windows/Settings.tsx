@@ -81,7 +81,18 @@ export function Settings({ settings }: { settings: Values }) {
         <Row icon="dock" name={s.dock} hint={settings.bar ? s.dockHint : s.needsBar}>
           <Switch label={s.dock} on={settings.bar && settings.dock} disabled={!settings.bar} onChange={(dock) => change({ dock })} />
         </Row>
-        <Row icon="widgets" name={s.blur} hint={s.blurHint}>
+        <Row icon="folder" name={s.icons} hint={s.iconsHint}>
+          <Switch label={s.icons} on={settings.icons} onChange={(icons) => change({ icons })} />
+        </Row>
+        <Row icon="widgets" name={s.widgets} hint={s.widgetsHint}>
+          {settings.widgets && (
+            <button type="button" className="settings-button hover" onClick={() => void ipc.editDesktop(true)}>
+              {s.arrange}
+            </button>
+          )}
+          <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
+        </Row>
+        <Row icon="blur" name={s.blur} hint={s.blurHint}>
           <Switch label={s.blur} on={settings.blur} onChange={(blur) => change({ blur })} />
         </Row>
         <Row icon="theme" name={s.appearance}>

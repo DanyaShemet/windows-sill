@@ -114,14 +114,6 @@
   color: var(--accent);
 }
 
-.cover {
-  flex: none;
-  object-fit: cover;
-  display: grid;
-  place-items: center;
-  background: var(--fill);
-}
-
 .equaliser {
   height: 20px;
   display: flex;
@@ -161,27 +153,6 @@
   to {
     transform: scaleY(0.95);
   }
-}
-
-.round {
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-
-.round-main {
-  background: var(--ink);
-  color: #0f1412;
-}
-
-.round:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.controls {
-  display: flex;
 }
 
 .island[data-view='big'] .controls {

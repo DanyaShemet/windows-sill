@@ -19,6 +19,8 @@ use windows::{
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Journal {
     taskbar_state: Option<u32>,
+    #[serde(default)]
+    icons_hidden: bool,
     /// Прямокутник монітора -> робоча область.
     work_areas: BTreeMap<String, [i32; 4]>,
 }
@@ -136,11 +138,49 @@ pub fn show_taskbar() {
     let _ = write(&journal);
 }
 
+// ---------- іконки столу ----------
+
+/// Список іконок Explorer. Сховане вікно не міняє налаштувань Windows, а новий Explorer створить його видимим.
+fn icon_list() -> Option<HWND> {
+    let find = |parent, class| unsafe { FindWindowExW(parent, None, class, None) }.ok();
+    let mut prev = None;
+    let mut view = find(None, w!("Progman")).and_then(|p| find(Some(p), w!("SHELLDLL_DefView")));
+    while view.is_none() {
+        prev = Some(unsafe { FindWindowExW(None, prev, w!("WorkerW"), None) }.ok()?);
+        view = find(prev, w!("SHELLDLL_DefView"));
+    }
+    find(view, w!("SysListView32"))
+}
+
+/// Іконки, які вже сховав користувач, не чіпаємо: інакше під час виходу вони б з'явилися.
+pub fn hide_icons() -> std::io::Result<()> {
+    let Some(list) = icon_list().filter(|&l| unsafe { IsWindowVisible(l) }.as_bool()) else { return Ok(()) };
+    let mut journal = read().unwrap_or_default();
+    journal.icons_hidden = true;
+    write(&journal)?;
+    unsafe {
+        let _ = ShowWindow(list, SW_HIDE);
+    }
+    Ok(())
+}
+
+pub fn show_icons() {
+    let Some(mut journal) = read().filter(|j| j.icons_hidden) else { return };
+    if let Some(list) = icon_list() {
+        unsafe {
+            let _ = ShowWindow(list, SW_SHOWNA);
+        }
+    }
+    journal.icons_hidden = false;
+    let _ = write(&journal);
+}
+
 // ---------- повне відновлення ----------
 
 /// Викликати, коли смуг уже немає. Повторний виклик нічого не змінює.
 pub fn restore() {
     show_taskbar();
+    show_icons();
     let Some(journal) = read() else { return };
     // Explorer перераховує робочі області асинхронно після зникнення смуг.
     thread::sleep(Duration::from_millis(500));

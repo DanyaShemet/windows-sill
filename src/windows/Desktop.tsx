@@ -1,0 +1,70 @@
+import { Component, type ReactNode, useEffect, useState } from 'react'
+import { ipc, type Settings } from '../ipc'
+import { useBackendValue } from '../useBackendValue'
+import { useGlass } from '../useGlass'
+import './Desktop.css'
+import { Editor, frame } from './desktop/Editor'
+import { IconPanel } from './desktop/IconPanel'
+import { WidgetBody } from './desktop/WidgetBody'
+import { fit, gridOf, initial } from './layout'
+import { useLoad } from './useLoad'
+
+const closed = async () => false
+
+/** Збій віджетів не забирає панель іконок, і навпаки. */
+class Module extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError = () => ({ failed: true })
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+function useGrid() {
+  const [grid, setGrid] = useState(() => gridOf(innerWidth, innerHeight))
+  useEffect(() => {
+    const read = () => setGrid(gridOf(innerWidth, innerHeight))
+    addEventListener('resize', read)
+    return () => removeEventListener('resize', read)
+  }, [])
+  return grid
+}
+
+function Widgets({ settings, editing, active }: { settings: Settings; editing: boolean; active: boolean }) {
+  const grid = useGrid()
+  const system = useBackendValue(ipc.system, 'system')
+  const media = useBackendValue(ipc.media, 'media')
+  // Доки невідомо, чи є батарея, початкову розкладку не скласти.
+  const list = settings.layout ?? (system && initial(grid, !!system.battery))
+  const load = useLoad(active && !!list?.some((w) => w.kind === 'cpu' || w.kind === 'memory'))
+  if (!list) return null
+  const shown = fit(list, grid)
+  const data = { media, battery: system?.battery ?? null, load, active }
+  if (editing) return <Editor list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
+  return shown.map((w) => (
+    <div key={w.id} className="widget" style={frame(w)} onContextMenu={() => void ipc.editDesktop(true)}>
+      <WidgetBody widget={w} data={data} />
+    </div>
+  ))
+}
+
+export function Desktop({ settings }: { settings: Settings }) {
+  const hidden = useBackendValue(ipc.dockState, 'dock-state')?.desktop_hidden ?? false
+  const editing = (useBackendValue(closed, 'desktop-edit') ?? false) && settings.widgets
+  const items = useBackendValue(ipc.desktopItems, 'desktop-items') ?? []
+  useGlass(settings.blur)
+  return (
+    <main onContextMenu={(e) => e.preventDefault()}>
+      {settings.widgets && (
+        <Module>
+          <Widgets settings={settings} editing={editing} active={editing || !hidden} />
+        </Module>
+      )}
+      {settings.icons && !editing && (
+        <Module>
+          <IconPanel items={items} settings={settings} />
+        </Module>
+      )}
+    </main>
+  )
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../components/Icon'
 import { Range } from '../components/Range'
 import { ipc, type Quick, type QuickToggle, type Settings } from '../ipc'
@@ -8,13 +8,17 @@ import { useGlass } from '../useGlass'
 import { soundIcon } from './bar/SystemPart'
 import { useNow } from './clock'
 import './Dashboard.css'
-import { monthCells } from './focus'
+import { monthDays } from './focus'
+import { percent, Reeds, useLoad } from './useLoad'
 
 const SHADOW = 16
-const LOAD_EVERY = 1500
+const QUICK_EVERY = 1500
 const SAMPLES = 12
 const closed = async () => false
 const month = new Intl.DateTimeFormat('en-US', { month: 'long' })
+const monthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
+/** Прокрутка на стільки гортає місяць: тачпад надсилає багато дрібних подій. */
+const WHEEL = 60
 
 function Toggle({ icon, name, on, onClick, onMore }: { icon: IconName; name: string; on: boolean | null; onClick: () => void; onMore?: () => void }) {
   return (
@@ -25,12 +29,57 @@ function Toggle({ icon, name, on, onClick, onMore }: { icon: IconName; name: str
   )
 }
 
+function Calendar({ now }: { now: Date }) {
+  const [shift, setShift] = useState(0)
+  const wheel = useRef(0)
+  const d = t.dashboard
+  const days = monthDays(now, shift)
+  const shown = days[10]!
+  const name = (shown.getFullYear() === now.getFullYear() ? month : monthYear).format(shown)
+  return (
+    <div
+      onWheel={(e) => {
+        wheel.current += e.deltaY
+        if (Math.abs(wheel.current) < WHEEL) return
+        setShift(shift + Math.sign(wheel.current))
+        wheel.current = 0
+      }}
+    >
+      <div className="month-head">
+        <button type="button" className="month-name hover" title={d.today} aria-label={`${name}. ${d.today}`} onClick={() => setShift(0)}>
+          {name}
+        </button>
+        <button type="button" className="month-step hover" aria-label={d.previousMonth} title={d.previousMonth} onClick={() => setShift(shift - 1)}>
+          <Icon name="chevron" size={18} />
+        </button>
+        <button type="button" className="month-step hover" aria-label={d.nextMonth} title={d.nextMonth} onClick={() => setShift(shift + 1)}>
+          <span className="month-forward">
+            <Icon name="chevron" size={18} />
+          </span>
+        </button>
+      </div>
+      <div className="month num">
+        {d.weekdays.map((w) => (
+          <span key={w} className="month-weekday">{w}</span>
+        ))}
+        {days.map((day) => (
+          <span key={day.getTime()}>
+            <span className="month-day" data-other={day.getMonth() !== shown.getMonth()} aria-current={day.toDateString() === now.toDateString() ? 'date' : undefined}>
+              {day.getDate()}
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function Dashboard({ settings }: { settings: Settings }) {
   const open = useBackendValue(closed, 'dashboard-open') ?? false
   const solid = useBackendValue(ipc.dockState, 'dock-state')?.top ?? false
   const volume = useBackendValue(ipc.system, 'system')?.volume
   const [quick, setQuick] = useState<Quick | null>(null)
-  const [cpu, setCpu] = useState<number[]>([])
+  const { cpu, memory } = useLoad(open)
   const now = useNow()
   useGlass(settings.blur)
 
@@ -42,10 +91,8 @@ export function Dashboard({ settings }: { settings: Settings }) {
       const q = await ipc.quick()
       if (!live) return
       setQuick(q)
-      if (q.cpu !== null) setCpu((old) => [...old, q.cpu!].slice(-SAMPLES))
-      timer = window.setTimeout(load, LOAD_EVERY)
+      timer = window.setTimeout(load, QUICK_EVERY)
     }
-    setCpu([])
     void load()
     const key = (e: KeyboardEvent) => e.key === 'Escape' && void ipc.dashboard(false)
     addEventListener('keydown', key)
@@ -64,9 +111,7 @@ export function Dashboard({ settings }: { settings: Settings }) {
     void ipc.setQuick(toggle, on).catch(() => ipc.quick().then(setQuick))
   }
   const dark = settings.appearance === 'dark' || (settings.appearance === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-  const percent = (value: number | null | undefined) => (value === null || value === undefined ? '–' : `${value}%`)
   const d = t.dashboard
-  const today = now.getDate()
   return (
     <section className="glass dashboard" data-solid={solid} data-open={open} data-margin={SHADOW} aria-label={d.label} onContextMenu={(e) => e.preventDefault()}>
       <div className="quicks">
@@ -75,38 +120,23 @@ export function Dashboard({ settings }: { settings: Settings }) {
         <Toggle icon="timer" name={d.focus} on={quick?.focus ?? null} onClick={() => flip('focus')} />
         <Toggle icon="moon" name={d.dark} on={dark} onClick={() => void ipc.setSettings({ ...settings, appearance: dark ? 'light' : 'dark' })} />
       </div>
-      <div>
-        <h2>{month.format(now)}</h2>
-        <div className="month num">
-          {d.weekdays.map((w) => (
-            <span key={w} className="month-weekday">{w}</span>
-          ))}
-          {monthCells(now).map((n, i) => (
-            <span key={i}>{n && <span className="month-day" aria-current={n === today ? 'date' : undefined}>{n}</span>}</span>
-          ))}
-        </div>
-      </div>
+      {/* Щоразу відкривається на поточному місяці. */}
+      <Calendar key={String(open)} now={now} />
       <div className="meters">
         <div>
           <div className="meter-name">
             <span>{d.cpu}</span>
             <span className="num">{percent(cpu.at(-1))}</span>
           </div>
-          <div className="cpu" aria-hidden="true">
-            {Array.from({ length: SAMPLES }, (_, i) => (
-              <span key={i}>
-                <i style={{ height: `${cpu[i - SAMPLES + cpu.length] ?? 0}%` }} />
-              </span>
-            ))}
-          </div>
+          <Reeds values={cpu} count={SAMPLES} />
         </div>
         <div>
           <div className="meter-name">
             <span>{d.memory}</span>
-            <span className="num">{percent(quick?.memory)}</span>
+            <span className="num">{percent(memory?.share)}</span>
           </div>
           <div className="memory" aria-hidden="true">
-            <i style={{ height: `${quick?.memory ?? 0}%` }} />
+            <i style={{ height: `${memory?.share ?? 0}%` }} />
           </div>
         </div>
       </div>

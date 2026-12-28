@@ -16,3 +16,14 @@ export function useNow(): Date {
   }, [now])
   return now
 }
+
+/** «15:54». */
+export const formatTime = (date: Date) => formatBarDate(date).slice(-5)
+
+const long = new Intl.DateTimeFormat('en-US', { weekday: 'long', day: 'numeric', month: 'long' })
+
+/** «Monday, 28 December». */
+export function formatLongDate(date: Date): string {
+  const p = Object.fromEntries(long.formatToParts(date).map((x) => [x.type, x.value]))
+  return `${p.weekday}, ${p.day} ${p.month}`
+}

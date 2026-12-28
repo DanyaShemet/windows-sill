@@ -20,10 +20,35 @@
   top: 48px;
 }
 
-.dashboard h2 {
-  margin: 0 0 6px 4px;
+.month-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.month-name {
+  height: 36px;
+  padding: 0 10px;
+  margin: 0 auto 0 -4px;
+  border-radius: 12px;
   font-size: 17px;
   font-weight: 600;
+}
+
+.month-step {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+
+.month-forward {
+  transform: rotate(180deg);
+}
+
+.month-day[data-other='true'] {
+  opacity: 0.4;
 }
 
 .quicks {
@@ -105,30 +130,10 @@
   letter-spacing: -0.03em;
 }
 
-.cpu,
+.meters .reeds,
 .memory {
   height: 48px;
   margin-top: 8px;
-}
-
-.cpu {
-  display: flex;
-  gap: 4px;
-}
-
-.cpu span {
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--fill);
-}
-
-.cpu i {
-  width: 100%;
-  border-radius: 4px;
-  background: var(--accent);
 }
 
 .memory {

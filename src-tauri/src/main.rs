@@ -2,6 +2,7 @@
 
 mod app;
 mod bars;
+mod desktop;
 mod glass;
 mod guard;
 mod icons;
