@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
 import { type App, iconUrl, ipc } from '../../ipc'
 import { t } from '../../strings'
 import { useBackendValue } from '../../useBackendValue'
 import { Previews } from './Previews'
+import { useCards } from './useCards'
 import { WindowList } from './WindowList'
 
 const VISIBLE = 7
 const MAX_CARDS = 5
 const ALL = ' all'
-const OPEN_DELAY = 140
-const CLOSE_DELAY = 220
 
 function go(app: App) {
   // Клік по активній програмі згортає її активне вікно.
@@ -21,21 +19,13 @@ export function AppIcon({ app, size }: { app: Pick<App, 'name' | 'icon'>; size: 
   return app.icon ? <img src={iconUrl(app.icon)} width={size} height={size} alt="" draggable={false} /> : <span className="app-letter">{app.name.slice(0, 1)}</span>
 }
 
+export function Cards({ app, onDone }: { app: App; onDone: () => void }) {
+  return app.windows.length > MAX_CARDS ? <WindowList apps={[app]} onDone={onDone} /> : <Previews app={app} onDone={onDone} />
+}
+
 export function Apps() {
   const apps = useBackendValue(ipc.apps, 'apps') ?? []
-  const [open, setOpen] = useState('')
-  const timer = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const later = (id: string) => {
-    clearTimeout(timer.current)
-    // Між сусідніми іконками картки перемикаються одразу.
-    timer.current = window.setTimeout(() => setOpen(id), id ? (open ? 0 : OPEN_DELAY) : CLOSE_DELAY)
-  }
-  const now = (id: string) => {
-    clearTimeout(timer.current)
-    setOpen(id)
-  }
+  const { open, later, now } = useCards()
 
   if (!apps.length) return <span className="apps-empty">{t.bar.desktop}</span>
   const shown = apps.slice(0, VISIBLE)
@@ -68,7 +58,7 @@ export function Apps() {
             )}
             {open === app.id && (
               <div className="popup">
-                {app.windows.length > MAX_CARDS ? <WindowList apps={[app]} onDone={() => now('')} /> : <Previews app={app} onDone={() => now('')} />}
+                <Cards app={app} onDone={() => now('')} />
               </div>
             )}
           </div>

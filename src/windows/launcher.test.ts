@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { App, Entry } from '../ipc'
-import { formatUsed, isOpen, moveItem, moveToGroup, searchApps } from './launcher'
+import { dropIndex, formatUsed, isOpen, moveItem, moveToGroup, searchApps } from './launcher'
 
 const entry = (name: string, target = ''): Entry => ({ id: name, name, icon: null, target })
 const app = (id: string): App => ({ id, name: id, icon: null, windows: [], active: null, recent: 0 })
@@ -27,6 +27,18 @@ test('app is in one group at most and empty groups go away', () => {
 test('moves an item both ways', () => {
   expect(moveItem(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
   expect(moveItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
+})
+
+test('dragging past the line pins an app where it is dropped', () => {
+  // Чотири закріплені, перетягуємо першу й другу з відкритих.
+  expect(dropIndex(4, -20, 4)).toBeNull()
+  expect(dropIndex(4, -30, 4)).toBe(4)
+  expect(dropIndex(4, -70, 4)).toBe(3)
+  expect(dropIndex(5, -30, 4)).toBeNull()
+  expect(dropIndex(5, -999, 4)).toBe(0)
+  expect(dropIndex(4, 200, 4)).toBeNull()
+  expect(dropIndex(1, 999, 4)).toBe(3)
+  expect(dropIndex(1, -40, 4)).toBe(0)
 })
 
 test('time of use reads naturally', () => {

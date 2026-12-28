@@ -13,7 +13,10 @@ import { formatBarDate, useNow } from './clock'
 const SHADOW = 12
 
 export function Bar({ settings }: { settings: Settings }) {
-  const { solid, primary } = useBackendValue(ipc.barState, 'bar-state') ?? { solid: false, primary: false }
+  const state = useBackendValue(ipc.barState, 'bar-state')
+  const { solid, primary } = state ?? { solid: false, primary: false }
+  // Відкриті програми основного монітора показує док.
+  const showApps = state && !(primary && settings.dock)
   const tray = useBackendValue(ipc.trayItems, 'tray') ?? []
   const system = useBackendValue(ipc.system, 'system')
   const [hover, setHover] = useState(false)
@@ -44,7 +47,7 @@ export function Bar({ settings }: { settings: Settings }) {
         <button type="button" className="bar-mark hover" aria-label={t.bar.openSill} title={t.bar.openSill} onClick={() => void ipc.showSettings()}>
           <Icon name="sill" size={22} />
         </button>
-        <Apps />
+        {showApps && <Apps />}
       </div>
       <div className={`${block} bar-right`} data-margin={SHADOW}>
         {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={hover || pinned} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}

@@ -4,6 +4,20 @@ import type { App, Entry, Group } from '../ipc'
 export const MAX_DOCK = 10
 /** Стільки програм разом із відкритими вміщається в док (`DOCK_ZONE` у bars.rs). */
 export const MAX_SLOTS = 14
+/** Ширина місця однієї програми в доку, як у Dock.css. */
+export const SLOT = 42
+/** Від середини риски між закріпленими й рештою до першої програми справа. */
+const LINE = 5.5
+
+/**
+ * Куди стане перетягнута програма. Закріплені міняються місцями лише між собою.
+ * Решта закріплюється, щойно її середина перетне риску, інакше `null`: повернеться на місце.
+ */
+export function dropIndex(from: number, by: number, pins: number): number | null {
+  if (from < pins) return Math.max(0, Math.min(pins - 1, from + Math.round(by / SLOT)))
+  const past = -(by + (from - pins) * SLOT + SLOT / 2 + LINE)
+  return pins > 0 && past > 0 ? Math.max(0, pins - Math.round(past / SLOT)) : null
+}
 
 /** Вікно без власного AppUserModelID упізнаємо за шляхом до програми. */
 export const isOpen = (entry: Entry, app: App) => app.id === entry.id || (!!entry.target && app.id.toLowerCase() === entry.target.toLowerCase())

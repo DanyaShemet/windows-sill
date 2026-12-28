@@ -152,11 +152,16 @@
   background: var(--accent);
 }
 
-/* Відступ належить меню: курсор доходить до нього, не покинувши док. */
-.dock-menu {
+/* Відступ належить картці або меню: курсор доходить до них, не покинувши програму. */
+.dock-popup {
   position: absolute;
   left: 50%;
   bottom: 42px;
   transform: translateX(-50%);
   padding-bottom: 14px;
+  z-index: 2;
+}
+
+.dock-line[data-moving='true'] {
+  transition: transform 0.2s var(--ease-out);
 }

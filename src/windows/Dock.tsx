@@ -1,29 +1,36 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Menu, type MenuItem } from '../components/Menu'
-import { type App, ipc, type Settings } from '../ipc'
+import { type App, type Entry, ipc, type Settings } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
-import { AppIcon } from './bar/Apps'
+import { AppIcon, Cards } from './bar/Apps'
+import { useCards } from './bar/useCards'
 import './Dock.css'
-import { isOpen, MAX_DOCK, MAX_SLOTS, moveItem, pick } from './launcher'
+import { dropIndex, isOpen, MAX_DOCK, MAX_SLOTS, moveItem, pick, SLOT } from './launcher'
 
 const ALWAYS = 4
-const SLOT = 42
 const ICON = 34
 const DRAG_START = 6
 const HIDE_DELAY = 400
 const closed = async () => false
 
-/** Активну програму клік згортає, відкриту показує, решту запускає. */
-function go(app: App | undefined, id: string) {
-  if (!app) void ipc.launchApp(id)
-  else if (app.active !== null) void ipc.minimizeWindow(app.active)
-  else void ipc.activateWindow(app.recent)
+interface Item {
+  id: string
+  name: string
+  icon: string | null
+  /** Немає, якщо програми немає серед установлених: таку не запустити й не закріпити. */
+  entry?: Entry
+  running?: App
 }
 
-const markOf = (app: App | undefined) => (!app ? undefined : app.active !== null ? 'active' : 'open')
+/** Активну програму клік згортає, відкриту показує, решту запускає. */
+function go({ id, running }: Item) {
+  if (!running) void ipc.launchApp(id)
+  else if (running.active !== null) void ipc.minimizeWindow(running.active)
+  else void ipc.activateWindow(running.recent)
+}
 
 export function Dock({ settings }: { settings: Settings }) {
   const { covered } = useBackendValue(ipc.dockState, 'dock-state') ?? { covered: false }
@@ -33,6 +40,7 @@ export function Dock({ settings }: { settings: Settings }) {
   const [hover, setHover] = useState(false)
   const [menu, setMenu] = useState('')
   const [drag, setDrag] = useState<{ from: number; by: number } | null>(null)
+  const cards = useCards()
   const pressed = useRef<{ index: number; x: number } | null>(null)
   const dragged = useRef(false)
   const timer = useRef(0)
@@ -52,20 +60,25 @@ export function Dock({ settings }: { settings: Settings }) {
   }
 
   const installed = catalog?.apps ?? []
-  const pins = pick(installed, settings.dockPins ?? [])
-  const others = open.filter((a) => !pins.some((p) => isOpen(p, a))).slice(0, MAX_SLOTS - pins.length)
+  const pinned = pick(installed, settings.dockPins ?? [])
+  const pins = pinned.length
+  const items: Item[] = [
+    ...pinned.map((entry) => ({ id: entry.id, name: entry.name, icon: entry.icon, entry, running: open.find((a) => isOpen(entry, a)) })),
+    ...open
+      .filter((a) => !pinned.some((p) => isOpen(p, a)))
+      .slice(0, MAX_SLOTS - pins)
+      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, entry: installed.find((e) => isOpen(e, a)), running: a })),
+  ]
+
   const save = (dockPins: string[]) => void ipc.setSettings({ ...settings, dockPins })
-  const showMenu = (id: string, items: MenuItem[]) =>
-    menu === id && (
-      <div className="dock-menu">
-        <Menu items={items} onDone={() => setMenu('')} />
-      </div>
-    )
-  const wide = settings.dockWide || hover
-  const target = drag ? Math.max(0, Math.min(pins.length - 1, drag.from + Math.round(drag.by / SLOT))) : 0
+  const canPin = (item: Item | undefined) => !!item?.entry && pins < MAX_DOCK
+  const active = !!drag
+  const wide = settings.dockWide || hover || active
+  const target = drag && (drag.from < pins || canPin(items[drag.from])) ? dropIndex(drag.from, drag.by, pins) : null
   const shift = (i: number) => {
     if (!drag) return 0
     if (i === drag.from) return drag.by
+    if (target === null) return 0
     if (i > drag.from && i <= target) return -SLOT
     return i < drag.from && i >= target ? SLOT : 0
   }
@@ -74,100 +87,117 @@ export function Dock({ settings }: { settings: Settings }) {
     const by = e.clientX - pressed.current.x
     if (!dragged.current && Math.abs(by) < DRAG_START) return
     dragged.current = true
+    cards.now('')
+    setMenu('')
     setDrag({ from: pressed.current.index, by })
   }
   const end = (e: PointerEvent) => {
     pressed.current = null
-    if (drag && e.type === 'pointerup' && target !== drag.from) {
-      save(moveItem(pins.map((p) => p.id), drag.from, target))
+    const entry = drag && items[drag.from]?.entry
+    if (drag && entry && e.type === 'pointerup' && target !== null) {
+      const ids = pinned.map((p) => p.id)
+      if (drag.from >= pins) save(ids.toSpliced(target, 0, entry.id))
+      else if (target !== drag.from) save(moveItem(ids, drag.from, target))
     }
     setDrag(null)
+  }
+
+  const menuOf = (item: Item, i: number): MenuItem[] => {
+    const { entry } = item
+    if (!entry) return []
+    const out: MenuItem[] = []
+    if (item.running) out.push({ label: t.dock.launch, run: () => void ipc.launchApp(entry.id) })
+    if (i < pins) out.push({ label: t.dock.unpin, run: () => save((settings.dockPins ?? []).filter((id) => id !== entry.id)) })
+    else if (canPin(item)) out.push({ label: t.dock.pin, run: () => save([...(settings.dockPins ?? []), entry.id]) })
+    return out
+  }
+
+  const icon = (item: Item, i: number) => {
+    const { running } = item
+    const actions = menu === item.id ? menuOf(item, i) : []
+    return (
+      <div
+        key={item.id}
+        className="dock-item"
+        data-shown={wide || i < ALWAYS || !!running}
+        data-dragged={drag?.from === i}
+        data-moving={active}
+        style={drag ? { transform: `translateX(${shift(i)}px)` } : undefined}
+        onMouseEnter={() => !active && cards.later(running ? item.id : '')}
+        onMouseLeave={() => cards.later('')}
+      >
+        {actions.length > 0 ? (
+          <div className="dock-popup">
+            <Menu items={actions} onDone={() => setMenu('')} />
+          </div>
+        ) : (
+          running &&
+          !active &&
+          cards.open === item.id && (
+            <div className="dock-popup">
+              <Cards app={running} onDone={() => cards.now('')} />
+            </div>
+          )
+        )}
+        <button
+          type="button"
+          className="dock-app"
+          aria-label={running ? t.dock.running(item.name) : item.name}
+          // Над відкритою програмою вже є картка з назвою вікна.
+          title={running ? undefined : item.name}
+          onPointerDown={(e) => {
+            dragged.current = false
+            if (e.button !== 0) return
+            pressed.current = { index: i, x: e.clientX }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={move}
+          onPointerUp={end}
+          onPointerCancel={end}
+          onClick={() => {
+            if (dragged.current) return
+            setMenu('')
+            cards.now('')
+            go(item)
+          }}
+          onContextMenu={() => {
+            cards.now('')
+            setMenu(item.id)
+          }}
+        >
+          <AppIcon app={item} size={ICON} />
+        </button>
+        <span className="dock-mark" data-mark={running && (running.active !== null ? 'active' : 'open')} />
+      </div>
+    )
   }
 
   const more = settings.dockWide ? t.dock.fewer : t.dock.all
   return (
     <div onContextMenu={(e) => e.preventDefault()}>
       {covered && <div className="dock-edge" onMouseEnter={enter} onMouseLeave={leave} />}
-      <nav className="dock glass" data-margin={12} data-hidden={covered && !hover && !startOpen} aria-label={t.dock.label} onMouseEnter={enter} onMouseLeave={leave}>
+      <nav
+        className="dock glass"
+        data-margin={12}
+        data-hidden={covered && !hover && !startOpen && !active}
+        aria-label={t.dock.label}
+        onMouseEnter={enter}
+        onMouseLeave={leave}
+      >
         {settings.start && (
           <>
             <button type="button" className="dock-start" aria-label={t.start.label} title={t.start.label} aria-expanded={startOpen} onClick={() => void ipc.startMenu(true)}>
               <Icon name="sill" size={18} />
             </button>
-            {pins.length + others.length > 0 && <span className="dock-line" />}
+            {items.length > 0 && <span className="dock-line" />}
           </>
         )}
-        {pins.map((entry, i) => {
-          const running = open.find((a) => isOpen(entry, a))
-          const mark = markOf(running)
-          return (
-            <div
-              key={entry.id}
-              className="dock-item"
-              data-shown={wide || i < ALWAYS || !!running}
-              data-dragged={drag?.from === i}
-              data-moving={!!drag}
-              style={drag ? { transform: `translateX(${shift(i)}px)` } : undefined}
-            >
-              {showMenu(entry.id, [
-                ...(running ? [{ label: t.dock.launch, run: () => void ipc.launchApp(entry.id) }] : []),
-                { label: t.dock.unpin, run: () => save((settings.dockPins ?? []).filter((id) => id !== entry.id)) },
-              ])}
-              <button
-                type="button"
-                className="dock-app"
-                aria-label={mark ? t.dock.running(entry.name) : entry.name}
-                title={entry.name}
-                onPointerDown={(e) => {
-                  dragged.current = false
-                  if (e.button !== 0) return
-                  pressed.current = { index: i, x: e.clientX }
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                }}
-                onPointerMove={move}
-                onPointerUp={end}
-                onPointerCancel={end}
-                onClick={() => {
-                  if (dragged.current) return
-                  setMenu('')
-                  go(running, entry.id)
-                }}
-                onContextMenu={() => setMenu(entry.id)}
-              >
-                <AppIcon app={entry} size={ICON} />
-              </button>
-              <span className="dock-mark" data-mark={mark} />
-            </div>
-          )
-        })}
-        {pins.length > 0 && others.length > 0 && <span className="dock-line" />}
-        {others.map((app) => {
-          const entry = installed.find((e) => isOpen(e, app))
-          return (
-            <div key={app.id} className="dock-item" data-shown data-moving={false}>
-              {entry &&
-                showMenu(app.id, [
-                  { label: t.dock.launch, run: () => void ipc.launchApp(entry.id) },
-                  ...(pins.length < MAX_DOCK ? [{ label: t.dock.pin, run: () => save([...(settings.dockPins ?? []), entry.id]) }] : []),
-                ])}
-              <button
-                type="button"
-                className="dock-app"
-                aria-label={t.dock.running(app.name)}
-                title={app.name}
-                onClick={() => {
-                  setMenu('')
-                  go(app, app.id)
-                }}
-                onContextMenu={() => setMenu(app.id)}
-              >
-                <AppIcon app={app} size={ICON} />
-              </button>
-              <span className="dock-mark" data-mark={markOf(app)} />
-            </div>
-          )
-        })}
-        {pins.length > ALWAYS && (
+        {items.slice(0, pins).map(icon)}
+        {pins > 0 && items.length > pins && (
+          <span className="dock-line" data-moving={active} style={drag && drag.from >= pins && target !== null ? { transform: `translateX(${SLOT}px)` } : undefined} />
+        )}
+        {items.slice(pins).map((item, k) => icon(item, pins + k))}
+        {pins > ALWAYS && (
           <button
             type="button"
             className="dock-more"
