@@ -1,0 +1,117 @@
+//! Чи заходить якесь вікно в зону плаваючих блоків. Тоді смуга стає суцільною.
+
+use windows::{
+    Win32::{Foundation::*, Graphics::Dwm::*, UI::WindowsAndMessaging::*},
+    core::BOOL,
+};
+
+fn overlap(a: RECT, b: RECT) -> bool {
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+pub fn touches(window: RECT, monitor: RECT, zone: i32) -> bool {
+    overlap(window, RECT { bottom: monitor.top + zone, ..monitor })
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+pub struct DockState {
+    /// Вікно займає місце дока: він ховається за нижній край.
+    pub covered: bool,
+    /// Гра чи відео на весь екран: дока немає зовсім.
+    pub fullscreen: bool,
+}
+
+pub fn dock_state(windows: &[AppWindow], monitor: RECT, size: (i32, i32)) -> DockState {
+    let middle = (monitor.left + monitor.right) / 2;
+    let zone = RECT { left: middle - size.0 / 2, right: middle + size.0 / 2, top: monitor.bottom - size.1, bottom: monitor.bottom };
+    let first = windows.iter().find(|w| overlap(w.rect, monitor));
+    DockState { covered: windows.iter().any(|w| overlap(w.rect, zone)), fullscreen: first.is_some_and(|w| w.bare && w.rect == monitor) }
+}
+
+pub struct AppWindow {
+    /// Видимі межі.
+    pub rect: RECT,
+    /// Без заголовка: лише таке вікно на весь монітор є повноекранним, а не розгорнутим.
+    pub bare: bool,
+}
+
+/// Звичайні вікна програм, згори донизу.
+pub fn app_windows() -> Vec<AppWindow> {
+    extern "system" fn push(h: HWND, out: LPARAM) -> BOOL {
+        if let Some(w) = app_window(h) {
+            unsafe { (*(out.0 as *mut Vec<AppWindow>)).push(w) };
+        }
+        TRUE
+    }
+    let mut out = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(push), LPARAM(&raw mut out as isize));
+    }
+    out
+}
+
+fn app_window(h: HWND) -> Option<AppWindow> {
+    unsafe {
+        if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+            return None;
+        }
+        let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
+        // Tool-вікна, зокрема наші смуги, і прозорі для миші накладки програмами не вважаємо.
+        if ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_TRANSPARENT) {
+            return None;
+        }
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &raw mut cloaked as *mut _, 4);
+        if cloaked != 0 {
+            return None;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(h, &mut class) as usize;
+        if ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&String::from_utf16_lossy(&class[..n]).as_str()) {
+            return None;
+        }
+        let mut r = RECT::default();
+        DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &raw mut r as *mut _, size_of::<RECT>() as u32).ok()?;
+        let bare = GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 != WS_CAPTION.0;
+        (r.right - r.left > 1 && r.bottom - r.top > 1).then_some(AppWindow { rect: r, bare })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MONITOR: RECT = RECT { left: -336, top: -1440, right: 3104, bottom: 0 };
+
+    fn r(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT { left, top, right, bottom }
+    }
+
+    #[test]
+    fn dock_hides_only_when_its_place_is_taken() {
+        let state = |rect, bare| dock_state(&[AppWindow { rect, bare }], MONITOR, (900, 92));
+        assert_eq!(state(r(-336, -1440, 300, 0), false), DockState::default());
+        assert_eq!(state(r(1000, -900, 2000, -92), false), DockState::default());
+        assert_eq!(state(r(1000, -900, 2000, -91), false), DockState { covered: true, fullscreen: false });
+        // Розгорнуте вікно без смуги має ті самі межі, що й повноекранне, але зберігає заголовок.
+        assert_eq!(state(MONITOR, false), DockState { covered: true, fullscreen: false });
+        assert_eq!(state(MONITOR, true), DockState { covered: true, fullscreen: true });
+    }
+
+    #[test]
+    fn maximized_window_touches() {
+        assert!(touches(r(-336, -1396, 3104, 0), MONITOR, 58));
+    }
+
+    #[test]
+    fn window_below_zone_does_not_touch() {
+        assert!(!touches(r(0, -1382, 800, -500), MONITOR, 58));
+        assert!(touches(r(0, -1383, 800, -500), MONITOR, 58));
+    }
+
+    #[test]
+    fn window_on_monitor_above_or_beside_does_not_touch() {
+        assert!(!touches(r(0, 0, 800, 600), MONITOR, 58));
+        assert!(!touches(r(3104, -1440, 4000, -900), MONITOR, 58));
+    }
+}

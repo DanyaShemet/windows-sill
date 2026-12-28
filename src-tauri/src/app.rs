@@ -1,0 +1,563 @@
+use crate::{
+    bars::{BarPlace, BarState, Bars, Listener},
+    glass::{self, Pane},
+    guard, icons, keyboard,
+    launcher::{self, Catalog, Page, Power},
+    occupancy::DockState,
+    settings::{self, Group, Settings},
+    system::{self, System},
+    tasks::{self, App},
+    thumbnails::{self, Slot},
+    tray::{self, Press, Tray, TrayItem},
+    util::log,
+};
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use windows::Win32::{Foundation::HWND, System::Threading::*, UI::WindowsAndMessaging::*};
+
+/// Висота вікна смуги в CSS-пікселях разом із місцем для карток вікон. Поза видимими елементами воно обрізане.
+const BAR_WINDOW: f64 = 520.0;
+/// Док із місцем для підказки й меню над ним.
+const DOCK_WINDOW: f64 = 200.0;
+/// «Пуск» разом із полями для тіні та відстань від нижнього краю екрана.
+const START_WINDOW: (f64, f64) = (784.0, 608.0);
+const START_BOTTOM: f64 = 66.0;
+
+struct Shell {
+    path: PathBuf,
+    settings: Mutex<Settings>,
+    states: Mutex<Vec<BarState>>,
+    places: Mutex<Vec<BarPlace>>,
+    bars: Mutex<Option<Bars>>,
+    tray: Mutex<Option<Tray>>,
+    apps: Mutex<Vec<App>>,
+    tray_items: Mutex<Vec<TrayItem>>,
+    system: Mutex<System>,
+    primary: Mutex<Option<BarPlace>>,
+    dock: Mutex<DockState>,
+    catalog: Mutex<Catalog>,
+    /// Коли «Пуск» востаннє сховався.
+    start_hidden: Mutex<Option<Instant>>,
+    /// Вікно, з якого клавіатурою перейшли в смугу.
+    before_bar: Mutex<Option<isize>>,
+    /// Вікна смуг перебудовує лише один потік одночасно.
+    building: Mutex<()>,
+}
+
+struct Notify(AppHandle);
+
+impl Listener for Notify {
+    fn places(&self, places: Vec<BarPlace>) {
+        let shell = self.0.state::<Shell>();
+        *shell.states.lock().unwrap() = places.iter().map(|p| BarState { primary: p.primary, ..Default::default() }).collect();
+        shell.places.lock().unwrap().clone_from(&places);
+        let app = self.0.clone();
+        // Створення вікна чекає на головний потік, тому потік смуг ним не блокуємо.
+        thread::spawn(move || sync_bars(&app, &places));
+    }
+
+    fn primary(&self, place: BarPlace) {
+        *self.0.state::<Shell>().primary.lock().unwrap() = Some(place);
+        let app = self.0.clone();
+        thread::spawn(move || sync_overlays(&app));
+    }
+
+    fn dock(&self, state: DockState) {
+        *self.0.state::<Shell>().dock.lock().unwrap() = state;
+        if let Some(w) = self.0.get_webview_window("dock") {
+            show_bar(&w, !state.fullscreen);
+            let _ = self.0.emit_to("dock", "dock-state", state);
+        }
+    }
+
+    fn state(&self, index: usize, state: BarState) {
+        if let Some(s) = self.0.state::<Shell>().states.lock().unwrap().get_mut(index) {
+            *s = state;
+        }
+        let label = format!("bar-{index}");
+        if let Some(w) = self.0.get_webview_window(&label) {
+            show_bar(&w, !state.fullscreen);
+            let _ = self.0.emit_to(&label, "bar-state", state);
+        }
+    }
+}
+
+fn hwnd(w: &WebviewWindow) -> Option<HWND> {
+    w.hwnd().ok().map(|h| HWND(h.0))
+}
+
+fn show_bar(w: &WebviewWindow, visible: bool) {
+    if let Some(h) = hwnd(w) {
+        unsafe {
+            let _ = ShowWindowAsync(h, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+        }
+    }
+}
+
+/// Вікно без рамки поверх інших. Наявне повертає як є.
+fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindow> {
+    if let Some(w) = app.get_webview_window(label) {
+        return Some(w);
+    }
+    let built = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        .title("Sill")
+        .decorations(false)
+        .shadow(false)
+        .transparent(true)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build();
+    let window = built.inspect_err(|e| log(format!("{label} was not created: {e}"))).ok()?;
+    let h = hwnd(&window)?;
+    // Доки React не повідомить форму, вікно не має перехоплювати кліки.
+    glass::clip_window(h, &[], 1.0);
+    unsafe {
+        let extra = if focusable { WS_EX_TOOLWINDOW } else { WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE };
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !(WS_EX_APPWINDOW.0 as isize) | extra.0 as isize);
+        // Обрізаному вікну Windows малює старий заголовок під блоками, тому заголовка не має бути зовсім.
+        let style = GetWindowLongPtrW(h, GWL_STYLE);
+        SetWindowLongPtrW(h, GWL_STYLE, style & !((WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize));
+        let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    Some(window)
+}
+
+/// Док і «Пуск» на основному моніторі. Вимкнений модуль не має вікна.
+fn sync_overlays(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let _one = shell.building.lock().unwrap();
+    let settings = shell.settings.lock().unwrap().clone();
+    let Some(place) = *shell.primary.lock().unwrap() else { return };
+    let (m, scale) = (place.monitor, place.scale);
+    let px = |css: f64| (css * scale).round() as i32;
+    let put = |w: &WebviewWindow, r: (i32, i32, i32, i32)| {
+        let _ = w.set_position(PhysicalPosition::new(r.0, r.1));
+        let _ = w.set_size(PhysicalSize::new(r.2 as u32, r.3 as u32));
+    };
+    for (label, on) in [("dock", settings.dock), ("start", settings.start)] {
+        if !on {
+            if let Some(w) = app.get_webview_window(label) {
+                let _ = w.destroy();
+            }
+            continue;
+        }
+        let Some(w) = overlay(app, label, label == "start") else { continue };
+        if label == "dock" {
+            put(&w, (m.left, m.bottom - px(DOCK_WINDOW), m.right - m.left, px(DOCK_WINDOW)));
+            let state = *shell.dock.lock().unwrap();
+            show_bar(&w, !state.fullscreen);
+        } else {
+            let height = px(START_WINDOW.1).min(m.bottom - m.top - px(START_BOTTOM));
+            put(&w, ((m.left + m.right - px(START_WINDOW.0)) / 2, m.bottom - px(START_BOTTOM) - height, px(START_WINDOW.0), height));
+        }
+    }
+}
+
+fn hide_start(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("start") else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        *app.state::<Shell>().start_hidden.lock().unwrap() = Some(Instant::now());
+        let _ = app.emit("start-open", false);
+    }
+}
+
+fn toggle_start(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("start") else { return };
+    if w.is_visible().unwrap_or(false) {
+        hide_start(app);
+        return;
+    }
+    // Клік по кнопці «Пуск» спершу забирає фокус і ховає меню: вдруге відкривати його не треба.
+    let just_hidden = app.state::<Shell>().start_hidden.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(250));
+    if just_hidden {
+        return;
+    }
+    let _ = app.emit("start-open", true);
+    let _ = w.show();
+    tasks::take_foreground_right();
+    let _ = w.set_focus();
+    launcher::refresh();
+}
+
+/// Фокус клавіатури в смузі основного монітора. Escape повертає попереднє вікно.
+fn focus_bar(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let Some(index) = shell.places.lock().unwrap().iter().position(|p| p.primary) else { return };
+    let label = format!("bar-{index}");
+    let Some(w) = app.get_webview_window(&label) else { return };
+    *shell.before_bar.lock().unwrap() = Some(unsafe { GetForegroundWindow() }.0 as isize);
+    tasks::take_foreground_right();
+    let _ = w.set_focus();
+    let _ = app.emit_to(&label, "bar-focus", ());
+}
+
+/// Перше заповнення дока і «Пуску» програмами з рідної панелі завдань.
+fn import_pins(app: &AppHandle, catalog: &Catalog) {
+    let shell = app.state::<Shell>();
+    let mut settings = shell.settings.lock().unwrap();
+    if settings.dock_pins.is_some() || catalog.apps.is_empty() {
+        return;
+    }
+    let pins = launcher::taskbar_pins(&catalog.apps);
+    let mut next = settings.clone();
+    if next.start_groups.is_empty() && !pins.is_empty() {
+        next.start_groups = vec![Group { name: "Pinned".into(), apps: pins.clone() }];
+    }
+    // Стільки вміщається в док (`MAX_DOCK` в інтерфейсі).
+    next.dock_pins = Some(pins.into_iter().take(10).collect());
+    if let Err(e) = settings::save(&shell.path, &next) {
+        log(format!("pinned apps were not saved: {e}"));
+    }
+    *settings = next.clone();
+    drop(settings);
+    let _ = app.emit("settings", next);
+}
+
+fn sync_bars(app: &AppHandle, places: &[BarPlace]) {
+    let shell = app.state::<Shell>();
+    let _one = shell.building.lock().unwrap();
+    for (label, w) in app.webview_windows() {
+        if label.strip_prefix("bar-").and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| n >= places.len()) {
+            let _ = w.destroy();
+        }
+    }
+    for (i, p) in places.iter().enumerate() {
+        let label = format!("bar-{i}");
+        let Some(window) = overlay(app, &label, false) else { continue };
+        // Спершу положення: перехід на інший монітор змінює масштаб і розмір.
+        let _ = window.set_position(PhysicalPosition::new(p.monitor.left, p.monitor.top));
+        let _ = window.set_size(PhysicalSize::new((p.monitor.right - p.monitor.left) as u32, (BAR_WINDOW * p.scale) as u32));
+        let state = shell.states.lock().unwrap().get(i).copied().unwrap_or_default();
+        let _ = app.emit_to(&label, "bar-state", state);
+        show_bar(&window, !state.fullscreen);
+    }
+    send_apps(app);
+}
+
+/// Кожна смуга отримує лише вікна свого монітора.
+fn send_apps(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let apps = shell.apps.lock().unwrap().clone();
+    let places = shell.places.lock().unwrap().clone();
+    let _ = app.emit_to("dock", "all-apps", &apps);
+    for (i, p) in places.iter().enumerate() {
+        let _ = app.emit_to(format!("bar-{i}"), "apps", tasks::on_monitor(&apps, p.monitor));
+    }
+}
+
+fn open_settings(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+            return;
+        }
+        let built = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
+            .title("Sill")
+            .inner_size(960.0, 600.0)
+            .min_inner_size(760.0, 520.0)
+            .center()
+            .decorations(false)
+            .shadow(false)
+            .transparent(true)
+            .build();
+        if let Err(e) = built {
+            log(format!("settings window was not created: {e}"));
+        }
+    });
+}
+
+fn quit(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        app.state::<Shell>().tray.lock().unwrap().take();
+        if let Some(mut bars) = app.state::<Shell>().bars.lock().unwrap().take() {
+            bars.stop();
+        }
+        // Панель завдань і робочі області повертає сторож, щойно цей процес завершиться.
+        app.exit(0);
+    });
+}
+
+fn apply(app: &AppHandle, settings: &Settings) {
+    thread::spawn({
+        let app = app.clone();
+        move || sync_overlays(&app)
+    });
+    let shell = app.state::<Shell>();
+    let mut tray = shell.tray.lock().unwrap();
+    if !settings.bar {
+        *tray = None;
+    } else if tray.is_none() {
+        let app = app.clone();
+        let started = Tray::start(move |items| {
+            let _ = app.emit("tray", &items);
+            *app.state::<Shell>().tray_items.lock().unwrap() = items;
+        });
+        *tray = started.inspect_err(|e| log(format!("tray did not start: {e}"))).ok();
+    }
+    if let Some(b) = shell.bars.lock().unwrap().as_ref() {
+        b.configure(settings.bar, settings.hide_taskbar);
+    }
+}
+
+// ---------- команди ----------
+
+#[tauri::command]
+async fn get_settings(shell: State<'_, Shell>) -> Result<Settings, String> {
+    Ok(shell.settings.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn set_settings(app: AppHandle, shell: State<'_, Shell>, settings: Settings) -> Result<(), String> {
+    settings::save(&shell.path, &settings).map_err(|e| e.to_string())?;
+    *shell.settings.lock().unwrap() = settings.clone();
+    apply(&app, &settings);
+    app.emit("settings", settings).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn bar_state(window: WebviewWindow, shell: State<'_, Shell>) -> Result<BarState, String> {
+    Ok(shell.states.lock().unwrap().get(bar_index(&window)?).copied().unwrap_or_default())
+}
+
+fn bar_index(window: &WebviewWindow) -> Result<usize, String> {
+    window.label().strip_prefix("bar-").and_then(|n| n.parse().ok()).ok_or_else(|| "not a bar".into())
+}
+
+#[tauri::command]
+async fn apps(window: WebviewWindow, shell: State<'_, Shell>) -> Result<Vec<App>, String> {
+    let place = shell.places.lock().unwrap().get(bar_index(&window)?).copied();
+    Ok(place.map_or_else(Vec::new, |p| tasks::on_monitor(&shell.apps.lock().unwrap(), p.monitor)))
+}
+
+#[tauri::command]
+async fn tray_items(shell: State<'_, Shell>) -> Result<Vec<TrayItem>, String> {
+    Ok(shell.tray_items.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn system_state(shell: State<'_, Shell>) -> Result<System, String> {
+    Ok(shell.system.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn dock_state(shell: State<'_, Shell>) -> Result<DockState, String> {
+    Ok(*shell.dock.lock().unwrap())
+}
+
+#[tauri::command]
+async fn all_apps(shell: State<'_, Shell>) -> Result<Vec<App>, String> {
+    Ok(shell.apps.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn catalog(shell: State<'_, Shell>) -> Result<Catalog, String> {
+    Ok(shell.catalog.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn start_menu(app: AppHandle, open: bool) {
+    if open { toggle_start(&app) } else { hide_start(&app) }
+}
+
+#[tauri::command]
+async fn launch_app(id: String) {
+    launcher::launch(&id);
+}
+
+#[tauri::command]
+async fn open_file(path: String) {
+    launcher::open_file(path);
+}
+
+#[tauri::command]
+async fn open_windows_settings(page: Page) {
+    launcher::open_settings(page);
+}
+
+#[tauri::command]
+async fn power(action: Power) {
+    launcher::power(action);
+}
+
+#[tauri::command]
+async fn leave_bar(shell: State<'_, Shell>) -> Result<(), String> {
+    if let Some(h) = shell.before_bar.lock().unwrap().take() {
+        tasks::activate(h as i64);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn activate_window(id: i64) {
+    tasks::activate(id);
+}
+
+#[tauri::command]
+async fn minimize_window(id: i64) {
+    tasks::minimize(id);
+}
+
+#[tauri::command]
+async fn close_window(id: i64) {
+    tasks::close(id);
+}
+
+#[tauri::command]
+async fn press_tray(id: String, press: Press) {
+    tray::press(&id, press);
+}
+
+#[tauri::command]
+async fn next_language() {
+    system::next_language();
+}
+
+#[tauri::command]
+async fn set_thumbnails(window: WebviewWindow, slots: Vec<Slot>) -> Result<(), String> {
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let w = window.clone();
+    window
+        .run_on_main_thread(move || {
+            if let Some(h) = hwnd(&w) {
+                thumbnails::set(h, &slots, scale);
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_panes(window: WebviewWindow, panes: Vec<Pane>, blur: bool) -> Result<(), String> {
+    let scale = window.scale_factor().map_err(|e| e.to_string())? as f32;
+    let clipped = window.label() != "settings";
+    let w = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let Some(h) = hwnd(&w) else { return };
+            if let Err(e) = glass::set(h, if blur { &panes } else { &[] }, scale) {
+                log(format!("glass: {e}"));
+            }
+            if clipped {
+                glass::clip_window(h, &panes, scale);
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn show_settings(app: AppHandle) {
+    open_settings(&app);
+}
+
+#[tauri::command]
+async fn restore_windows(app: AppHandle) {
+    log("restore requested");
+    quit(&app);
+}
+
+// ---------- запуск ----------
+
+pub fn run(guard_pid: u32) {
+    guard::keep_alive(guard_pid);
+    let app = tauri::Builder::default()
+        .register_uri_scheme_protocol("icon", |_, request| {
+            let png = icons::png(request.uri().path().trim_start_matches('/'));
+            let response = tauri::http::Response::builder().status(if png.is_some() { 200 } else { 404 });
+            // Назва є відбитком пікселів, тож вміст за адресою не змінюється.
+            let response = response.header("Content-Type", "image/png").header("Cache-Control", "max-age=31536000, immutable");
+            response.body(png.unwrap_or_default()).expect("valid response")
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
+            minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
+            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar
+        ])
+        .setup(|app| {
+            let path = app.path().app_config_dir()?.join("settings.json");
+            let settings = settings::load(&path);
+            app.manage(Shell {
+                path,
+                settings: Mutex::new(settings.clone()),
+                states: Mutex::default(),
+                places: Mutex::default(),
+                bars: Mutex::default(),
+                tray: Mutex::default(),
+                apps: Mutex::default(),
+                tray_items: Mutex::default(),
+                system: Mutex::default(),
+                primary: Mutex::default(),
+                dock: Mutex::default(),
+                catalog: Mutex::default(),
+                start_hidden: Mutex::default(),
+                before_bar: Mutex::default(),
+                building: Mutex::default(),
+            });
+            let shell = app.state::<Shell>();
+            *shell.bars.lock().unwrap() = Some(Bars::start(Notify(app.handle().clone()))?);
+            tasks::start({
+                let app = app.handle().clone();
+                move |apps| {
+                    *app.state::<Shell>().apps.lock().unwrap() = apps;
+                    send_apps(&app);
+                }
+            });
+            keyboard::start({
+                let app = app.handle().clone();
+                move || focus_bar(&app)
+            });
+            launcher::start({
+                let app = app.handle().clone();
+                move |catalog| {
+                    import_pins(&app, &catalog);
+                    let _ = app.emit("catalog", &catalog);
+                    *app.state::<Shell>().catalog.lock().unwrap() = catalog;
+                }
+            });
+            system::start({
+                let app = app.handle().clone();
+                move |state| {
+                    let _ = app.emit("system", &state);
+                    *app.state::<Shell>().system.lock().unwrap() = state;
+                }
+            });
+            apply(app.handle(), &settings);
+            open_settings(app.handle());
+            listen_for_second_launch(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("tauri app");
+    app.run(|app, event| match event {
+        // Закриття вікна Sill не вимикає смугу.
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } if label == "start" => hide_start(app),
+        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
+            if let Some(h) = app.get_webview_window(&label).and_then(|w| hwnd(&w)) {
+                glass::forget(h);
+            }
+        }
+        _ => {}
+    });
+}
+
+fn listen_for_second_launch(app: AppHandle) {
+    thread::spawn(move || unsafe {
+        let Ok(event) = CreateEventW(None, false, false, guard::OPEN_SETTINGS) else { return };
+        loop {
+            WaitForSingleObject(event, INFINITE);
+            open_settings(&app);
+        }
+    });
+}

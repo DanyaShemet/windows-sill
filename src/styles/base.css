@@ -1,0 +1,87 @@
+@import '@fontsource-variable/onest';
+@import './tokens.css';
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font: 14px/1.35 var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  display: block;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Розмиття під панеллю малює Windows (src-tauri/src/glass.rs), тут лише відтінок. */
+.glass {
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow);
+}
+
+[data-blur='off'] .glass {
+  background: var(--solid);
+}
+
+.hover {
+  transition: background 0.16s, transform 0.16s;
+}
+
+.hover:hover {
+  background: var(--fill);
+}
+
+.hover:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,0 +1,40 @@
+import { expect, test } from 'vitest'
+import type { App, Entry } from '../ipc'
+import { formatUsed, isOpen, moveItem, moveToGroup, searchApps } from './launcher'
+
+const entry = (name: string, target = ''): Entry => ({ id: name, name, icon: null, target })
+const app = (id: string): App => ({ id, name: id, icon: null, windows: [], active: null, recent: 0 })
+
+test('search puts the best matches first', () => {
+  const apps = [entry('Recorder'), entry('Visual Studio Code'), entry('Codecs'), entry('Paint')]
+  expect(searchApps(apps, ' cod ').map((a) => a.name)).toEqual(['Codecs', 'Visual Studio Code'])
+  expect(searchApps(apps, 'cord').map((a) => a.name)).toEqual(['Recorder'])
+  expect(searchApps([{ ...entry('Калькулятор'), id: 'Microsoft.WindowsCalculator' }], 'cal')).toHaveLength(1)
+})
+
+test('open window is matched by id or by program path', () => {
+  expect(isOpen(entry('Chrome'), app('Chrome'))).toBe(true)
+  expect(isOpen(entry('Tool', 'C:\\Tool.exe'), app('c:\\tool.EXE'))).toBe(true)
+  expect(isOpen(entry('Tool'), app(''))).toBe(false)
+})
+
+test('app is in one group at most and empty groups go away', () => {
+  const groups = [{ name: 'A', apps: ['x'] }, { name: 'B', apps: ['y'] }]
+  expect(moveToGroup(groups, 'x', 1)).toEqual([{ name: 'B', apps: ['y', 'x'] }])
+  expect(moveToGroup(groups, 'x', -1)).toEqual([{ name: 'B', apps: ['y'] }])
+})
+
+test('moves an item both ways', () => {
+  expect(moveItem(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
+  expect(moveItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
+})
+
+test('time of use reads naturally', () => {
+  const now = new Date(2026, 11, 28, 15, 54)
+  const at = (...d: [number, number, number, number, number]) => formatUsed(new Date(...d).getTime() / 1000, now)
+  expect(at(2026, 11, 28, 15, 42)).toBe('12 minutes ago')
+  expect(at(2026, 11, 28, 12, 50)).toBe('3 hours ago')
+  expect(at(2026, 11, 27, 23, 59)).toBe('Yesterday')
+  expect(at(2026, 11, 26, 9, 0)).toBe('Saturday')
+  expect(at(2026, 10, 3, 9, 0)).toBe('3 Nov')
+})

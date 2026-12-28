@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../components/Icon'
+import { currentWindow, ipc, type Settings } from '../ipc'
+import { t } from '../strings'
+import { useBackendValue } from '../useBackendValue'
+import { useGlass } from '../useGlass'
+import './Bar.css'
+import { Apps } from './bar/Apps'
+import { SystemPart } from './bar/SystemPart'
+import { Tray } from './bar/Tray'
+import { formatBarDate, useNow } from './clock'
+
+const SHADOW = 12
+
+export function Bar({ settings }: { settings: Settings }) {
+  const { solid, primary } = useBackendValue(ipc.barState, 'bar-state') ?? { solid: false, primary: false }
+  const tray = useBackendValue(ipc.trayItems, 'tray') ?? []
+  const system = useBackendValue(ipc.system, 'system')
+  const [hover, setHover] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const now = useNow()
+  const bar = useRef<HTMLElement>(null)
+  useGlass(settings.blur)
+  useEffect(() => {
+    const stop = currentWindow.listen('bar-focus', () => bar.current?.querySelector<HTMLElement>('.app-button, .bar-mark')?.focus())
+    return () => void stop.then((f) => f())
+  }, [])
+  const block = solid ? 'bar-block' : 'bar-block glass'
+  return (
+    <nav
+      ref={bar}
+      className="bar"
+      data-solid={solid}
+      aria-label={t.bar.label}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        void ipc.leaveBar()
+      }}
+    >
+      {solid && <div className="bar-strip glass" />}
+      <div className={`${block} bar-left`} data-margin={SHADOW}>
+        <button type="button" className="bar-mark hover" aria-label={t.bar.openSill} title={t.bar.openSill} onClick={() => void ipc.showSettings()}>
+          <Icon name="sill" size={22} />
+        </button>
+        <Apps />
+      </div>
+      <div className={`${block} bar-right`} data-margin={SHADOW}>
+        {primary && tray.length > 0 && <Tray items={tray} settings={settings} open={hover || pinned} onHover={setHover} pinned={pinned} onPin={() => setPinned(!pinned)} />}
+        {primary && system && <SystemPart system={system} />}
+        <time className="bar-clock num" dateTime={now.toISOString()}>
+          {formatBarDate(now)}
+        </time>
+      </div>
+    </nav>
+  )
+}

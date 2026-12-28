@@ -1,0 +1,72 @@
+.switch {
+  width: 48px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.switch-track {
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--fill);
+  transition: background 0.2s;
+}
+
+.switch-knob {
+  display: block;
+  width: 8px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--ink2);
+  transition: transform 0.24s var(--ease-out), background 0.2s;
+}
+
+.switch[aria-checked='true'] .switch-track {
+  background: var(--accent);
+}
+
+.switch[aria-checked='true'] .switch-knob {
+  background: var(--on);
+  transform: translateX(32px);
+}
+
+.segmented {
+  display: flex;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.segmented label {
+  position: relative;
+  min-width: 84px;
+  height: 36px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s;
+}
+
+.segmented label:has(:checked) {
+  background: var(--solid);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.segmented label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}

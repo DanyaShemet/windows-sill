@@ -1,0 +1,52 @@
+import type { App, Entry, Group } from '../ipc'
+
+/** Стільки програм уміщається в док (`DOCK_ZONE` у bars.rs). */
+export const MAX_DOCK = 10
+
+/** Вікно без власного AppUserModelID упізнаємо за шляхом до програми. */
+export const isOpen = (entry: Entry, app: App) => app.id === entry.id || (!!entry.target && app.id.toLowerCase() === entry.target.toLowerCase())
+
+export const pick = (apps: Entry[], ids: string[]) => ids.flatMap((id) => apps.find((a) => a.id === id) ?? [])
+
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
+/**
+ * Спершу назви, що починаються із запиту, далі слова, далі решта збігів.
+ * Останнім іде збіг у системному імені: «cal» знаходить «Калькулятор» (Microsoft.WindowsCalculator).
+ */
+export function searchApps(apps: Entry[], query: string): Entry[] {
+  const q = query.trim().toLowerCase()
+  const rank = (name: string, id: string) => (name.startsWith(q) ? 0 : name.includes(` ${q}`) ? 1 : name.includes(q) ? 2 : id.includes(q) ? 3 : 4)
+  return apps
+    .map((app) => ({ app, rank: rank(app.name.toLowerCase(), app.id.toLowerCase()) }))
+    .filter((r) => r.rank < 4)
+    .sort((a, b) => a.rank - b.rank)
+    .map((r) => r.app)
+}
+
+/** Програма живе щонайбільше в одній групі, порожні групи зникають. `to` поза списком прибирає її звідусіль. */
+export function moveToGroup(groups: Group[], id: string, to: number): Group[] {
+  return groups
+    .map((g, i) => ({ ...g, apps: i === to ? [...g.apps.filter((a) => a !== id), id] : g.apps.filter((a) => a !== id) }))
+    .filter((g) => g.apps.length > 0)
+}
+
+const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' })
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** «12 minutes ago», «Yesterday», «Saturday», «3 Nov». `used` у секундах. */
+export function formatUsed(used: number, now: Date): string {
+  const then = new Date(used * 1000)
+  const minutes = Math.max(0, Math.floor((now.getTime() - then.getTime()) / 60_000))
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  // Округлення прибирає годину переходу на літній час.
+  const days = Math.round((midnight(now) - midnight(then)) / 86_400_000)
+  if (days < 1) return minutes < 1 ? 'Just now' : minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.floor(minutes / 60), 'hour')
+  if (days === 1) return capital(relative.format(-1, 'day'))
+  if (days < 7) return then.toLocaleDateString('en-US', { weekday: 'long' })
+  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
