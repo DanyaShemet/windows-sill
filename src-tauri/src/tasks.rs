@@ -10,8 +10,8 @@ use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::*, Gdi::*},
-        Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_FileDescription},
-        System::Com::*,
+        Storage::{EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_FileDescription}, Packaging::Appx::*},
+        System::{Com::*, Threading::*},
         UI::{
             Accessibility::*,
             HiDpi::*,
@@ -240,7 +240,20 @@ fn title(h: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-/// AppUserModelID вікна, а без нього шлях до програми.
+/// Програма з Microsoft Store: вікно її не називає, а процес знає.
+fn packaged_id(pid: u32) -> Option<String> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut id = [0u16; APPLICATION_USER_MODEL_ID_MAX_LENGTH as usize];
+        let mut len = id.len() as u32;
+        let found = GetApplicationUserModelId(process, &mut len, Some(PWSTR(id.as_mut_ptr())));
+        let _ = CloseHandle(process);
+        // Довжина враховує нуль наприкінці.
+        found.is_ok().then(|| String::from_utf16_lossy(&id[..len as usize - 1]))
+    }
+}
+
+/// AppUserModelID вікна або його процесу, а без нього шлях до програми.
 fn app_id(h: HWND) -> Option<String> {
     unsafe {
         let own = SHGetPropertyStoreForWindow::<IPropertyStore>(h).and_then(|s| s.GetValue(&PKEY_AppUserModel_ID)).map(|v| v.to_string()).unwrap_or_default();
@@ -249,6 +262,9 @@ fn app_id(h: HWND) -> Option<String> {
         }
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
+        if let Some(id) = packaged_id(pid) {
+            return Some(id);
+        }
         let path = process_path(pid)?;
         // Вікна Провідника не мають AppUserModelID, а серед установлених програм він є.
         let explorer = Path::new(&path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("explorer.exe"));

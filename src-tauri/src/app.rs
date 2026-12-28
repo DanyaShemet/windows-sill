@@ -148,6 +148,8 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
     // Доки React не повідомить форму, вікно не має перехоплювати кліки.
     glass::clip_window(h, &[], 1.0);
     unsafe {
+        // Вікно на весь екран Windows інакше сприймає за гру й просить смугу сховатися.
+        let _ = SetPropW(h, windows::core::w!("NonRudeHWND"), Some(windows::Win32::Foundation::HANDLE(std::ptr::dangling_mut())));
         let extra = if focusable { WS_EX_TOOLWINDOW } else { WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE };
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !(WS_EX_APPWINDOW.0 as isize) | extra.0 as isize);

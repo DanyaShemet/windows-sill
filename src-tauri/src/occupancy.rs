@@ -25,11 +25,15 @@ pub struct DockState {
     pub fullscreen: bool,
 }
 
+/// Гра чи відео: верхнє вікно без заголовка займає весь монітор.
+pub fn fullscreen(windows: &[AppWindow], monitor: RECT) -> bool {
+    windows.iter().find(|w| overlap(w.rect, monitor)).is_some_and(|w| w.bare && w.rect == monitor)
+}
+
 pub fn dock_state(windows: &[AppWindow], monitor: RECT, size: (i32, i32), top: i32) -> DockState {
     let middle = (monitor.left + monitor.right) / 2;
     let zone = RECT { left: middle - size.0 / 2, right: middle + size.0 / 2, top: monitor.bottom - size.1, bottom: monitor.bottom };
-    let first = windows.iter().find(|w| overlap(w.rect, monitor));
-    DockState { covered: windows.iter().any(|w| overlap(w.rect, zone)), top: windows.iter().any(|w| touches(w.rect, monitor, top)), desktop_hidden: windows.iter().any(|w| w.maximized && overlap(w.rect, monitor)), fullscreen: first.is_some_and(|w| w.bare && w.rect == monitor) }
+    DockState { covered: windows.iter().any(|w| overlap(w.rect, zone)), top: windows.iter().any(|w| touches(w.rect, monitor, top)), desktop_hidden: windows.iter().any(|w| w.maximized && overlap(w.rect, monitor)), fullscreen: fullscreen(windows, monitor) }
 }
 
 pub struct AppWindow {

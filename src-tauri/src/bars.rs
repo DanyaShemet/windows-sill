@@ -2,7 +2,7 @@
 //! Усе живе в окремому потоці з власним циклом повідомлень.
 
 use crate::{
-    occupancy::{DockState, app_windows, dock_state, touches},
+    occupancy::{DockState, app_windows, dock_state, fullscreen, touches},
     recovery,
     tray::explorer_taskbar,
     util::log,
@@ -261,9 +261,9 @@ fn verify() {
     });
 }
 
-fn change(hwnd: Option<HWND>, f: impl Fn(&Reserve, &mut BarState)) {
+fn change(f: impl Fn(&Reserve, &mut BarState)) {
     with(|c| {
-        for (i, r) in c.reserves.iter_mut().enumerate().filter(|(_, r)| hwnd.is_none_or(|h| h == r.hwnd)) {
+        for (i, r) in c.reserves.iter_mut().enumerate() {
             let mut next = r.state;
             f(r, &mut next);
             if next != r.state {
@@ -276,9 +276,11 @@ fn change(hwnd: Option<HWND>, f: impl Fn(&Reserve, &mut BarState)) {
 
 fn update_occupancy() {
     let windows = app_windows();
-    change(None, |r, s| {
+    change(|r, s| {
         let monitor = monitor_info(r.monitor).rcMonitor;
         s.solid = windows.iter().any(|w| touches(w.rect, monitor, px(FLOATING_ZONE, r.monitor)));
+        // Сигналу Explorer про повноекранну програму не довіряємо: за неї він приймав і наше вікно з віджетами.
+        s.fullscreen = fullscreen(&windows, monitor);
     });
     let Some(m) = monitors().into_iter().find(|m| is_primary(*m)) else { return };
     let state = dock_state(&windows, monitor_info(m).rcMonitor, (px(DOCK_ZONE.0, m), px(DOCK_ZONE.1, m)), px(FLOATING_ZONE, m));
@@ -354,14 +356,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
     unsafe {
         match msg {
             WM_APPBAR => {
-                match wp.0 as u32 {
-                    ABN_POSCHANGED => {
-                        if let Some(Some(m)) = with(|c| c.reserves.iter().find(|r| r.hwnd == hwnd).map(|r| r.monitor)) {
-                            place(hwnd, m);
-                        }
-                    }
-                    ABN_FULLSCREENAPP => change(Some(hwnd), |_, s| s.fullscreen = lp.0 != 0),
-                    _ => {}
+                if wp.0 as u32 == ABN_POSCHANGED
+                    && let Some(Some(m)) = with(|c| c.reserves.iter().find(|r| r.hwnd == hwnd).map(|r| r.monitor))
+                {
+                    place(hwnd, m);
                 }
                 return LRESULT(0);
             }
