@@ -241,9 +241,8 @@ fn sync_overlays(app: &AppHandle) {
         let _ = w.set_position(PhysicalPosition::new(r.0, r.1));
         let _ = w.set_size(PhysicalSize::new(r.2 as u32, r.3 as u32));
     };
-    let dock = settings.bar && settings.dock;
-    for (label, on) in [("desktop", settings.widgets || settings.icons), ("island", settings.bar && settings.island), ("dashboard", settings.bar), ("dock", dock), ("start", dock)] {
-        if !on {
+    for label in ["desktop", "island", "dashboard", "dock", "start"] {
+        if !(settings.panels || label == "desktop" && settings.widgets) {
             hide_flyout(app, label);
             if let Some(w) = app.get_webview_window(label) {
                 let _ = w.destroy();
@@ -408,7 +407,7 @@ fn apply(app: &AppHandle, settings: &Settings) {
     });
     let shell = app.state::<Shell>();
     let mut tray = shell.tray.lock().unwrap();
-    if !settings.bar {
+    if !settings.panels {
         *tray = None;
     } else if tray.is_none() {
         let app = app.clone();
@@ -419,7 +418,7 @@ fn apply(app: &AppHandle, settings: &Settings) {
         *tray = started.inspect_err(|e| log(format!("tray did not start: {e}"))).ok();
     }
     if let Some(b) = shell.bars.lock().unwrap().as_ref() {
-        b.configure(settings.bar, settings.bar && settings.dock, settings.icons);
+        b.configure(settings.panels);
     }
 }
 

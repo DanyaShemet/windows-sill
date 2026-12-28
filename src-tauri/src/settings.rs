@@ -15,11 +15,10 @@ pub enum Appearance {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     /// Без смуги немає трея й годинника, тому острів і док працюють лише разом із нею.
-    pub bar: bool,
+    /// Усе, що замінює звичний вигляд Windows: смуга, острів, док із «Пуском», панель іконок.
+    pub panels: bool,
     pub appearance: Appearance,
     pub blur: bool,
-    /// Панель іконок біля лівого краю замість іконок на столі.
-    pub icons: bool,
     /// Панель іконок не ховається.
     pub icons_open: bool,
     pub widgets: bool,
@@ -27,9 +26,6 @@ pub struct Settings {
     pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
-    pub island: bool,
-    /// Док разом із «Пуском» замінює рідну панель завдань.
-    pub dock: bool,
     /// Док завжди показує всі програми.
     pub dock_wide: bool,
     /// `None`, доки програми не взято з рідної панелі завдань.
@@ -70,7 +66,7 @@ pub struct Group {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            bar: true, appearance: Appearance::System, blur: true, icons: true, icons_open: false, widgets: true, layout: None, tray_shown: Vec::new(), island: true, dock: true, dock_wide: false, dock_pins: None, start_groups: Vec::new() }
+            panels: true, appearance: Appearance::System, blur: true, icons_open: false, widgets: true, layout: None, tray_shown: Vec::new(), dock_wide: false, dock_pins: None, start_groups: Vec::new() }
     }
 }
 
@@ -104,14 +100,14 @@ mod tests {
     #[test]
     fn missing_fields_use_defaults() {
         let path = temp("partial");
-        fs::write(&path, r#"{"bar":false,"unknown":1}"#).unwrap();
-        assert_eq!(load(&path), Settings { bar: false, ..Default::default() });
+        fs::write(&path, r#"{"panels":false,"unknown":1}"#).unwrap();
+        assert_eq!(load(&path), Settings { panels: false, ..Default::default() });
     }
 
     #[test]
     fn round_trip() {
         let path = temp("round");
-        let s = Settings { dock: false, appearance: Appearance::Dark, ..Default::default() };
+        let s = Settings { panels: false, appearance: Appearance::Dark, ..Default::default() };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
     }

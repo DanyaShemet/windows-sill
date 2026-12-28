@@ -73,8 +73,6 @@ struct Context {
     listener: Box<dyn Listener>,
     reserves: Vec<Reserve>,
     enabled: bool,
-    hide_taskbar: bool,
-    hide_icons: bool,
     attempts: u32,
     explorer: Option<HWND>,
     dock: Option<DockState>,
@@ -100,9 +98,9 @@ impl Bars {
         Ok(Self { main, thread: Some(thread) })
     }
 
-    pub fn configure(&self, enabled: bool, hide_taskbar: bool, hide_icons: bool) {
+    pub fn configure(&self, enabled: bool) {
         unsafe {
-            let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_CONFIGURE, WPARAM(enabled as usize), LPARAM(hide_taskbar as isize | (hide_icons as isize) << 1));
+            let _ = PostMessageW(Some(HWND(self.main as *mut _)), WM_CONFIGURE, WPARAM(enabled as usize), LPARAM(0));
         }
     }
 
@@ -301,7 +299,7 @@ fn run(listener: Box<dyn Listener>, ready: mpsc::Sender<Result<isize>>) {
             return;
         }
     };
-    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, hide_taskbar: false, hide_icons: false, attempts: 0, explorer: explorer_taskbar(), dock: None }));
+    CONTEXT.set(Some(Context { main, listener, reserves: Vec::new(), enabled: false, attempts: 0, explorer: explorer_taskbar(), dock: None }));
     let hooks = [
         (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
         (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
@@ -368,8 +366,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 return LRESULT(0);
             }
             WM_CONFIGURE if is_main => {
-                configure(wp.0 != 0, lp.0 & 1 != 0);
-                show_icons(lp.0 & 2 == 0);
+                configure(wp.0 != 0);
                 return LRESULT(0);
             }
             WM_DISPLAYCHANGE if is_main => {
@@ -383,7 +380,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     TIMER_OCCUPANCY => {
                         update_occupancy();
                         // Поки новий Explorer ініціалізується, його панель не чіпаємо.
-                        if with(|c| c.hide_taskbar) == Some(true) && !starting() {
+                        if with(|c| c.enabled) == Some(true) && !starting() {
                             recovery::keep_taskbar_hidden();
                         }
                     }
@@ -391,11 +388,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     TIMER_VERIFY => verify(),
                     TIMER_EXPLORER => {
                         EXPLORER_STARTING.set(false);
-                        if with(|c| c.hide_taskbar) == Some(true) && let Err(e) = recovery::hide_taskbar() {
-                            log(format!("taskbar was not hidden: {e}"));
-                        }
-                        if with(|c| c.hide_icons) == Some(true) {
-                            hide_icons();
+                        if with(|c| c.enabled) == Some(true) {
+                            hide_native();
                         }
                         rebuild();
                     }
@@ -429,39 +423,28 @@ fn starting() -> bool {
     EXPLORER_STARTING.get()
 }
 
-fn hide_icons() {
-    if let Err(e) = recovery::hide_icons() {
-        log(format!("desktop icons were not hidden: {e}"));
+/// Рідні панель завдань та іконки столу.
+fn hide_native() {
+    if let Err(e) = recovery::hide_taskbar().and_then(|()| recovery::hide_icons()) {
+        log(format!("taskbar or desktop icons were not hidden: {e}"));
     }
 }
 
-fn show_icons(show: bool) {
-    if with(|c| std::mem::replace(&mut c.hide_icons, !show)) == Some(!show) {
+fn configure(enabled: bool) {
+    if with(|c| std::mem::replace(&mut c.enabled, enabled)).is_none_or(|was| was == enabled) {
         return;
     }
-    if show { recovery::show_icons() } else { hide_icons() }
-}
-
-fn configure(enabled: bool, hide_taskbar: bool) {
-    let Some((was_enabled, was_hidden)) = with(|c| (std::mem::replace(&mut c.enabled, enabled), std::mem::replace(&mut c.hide_taskbar, hide_taskbar))) else {
-        return;
-    };
-    if (enabled || hide_taskbar) && let Err(e) = recovery::remember_work_areas() {
-        // Без журналу повернути все назад не можна, тому краще нічого не змінювати.
-        log(format!("recovery journal was not written, changing nothing: {e}"));
-        with(|c| (c.enabled, c.hide_taskbar) = (was_enabled, was_hidden));
-        return;
-    }
-    if hide_taskbar != was_hidden {
-        if hide_taskbar {
-            if let Err(e) = recovery::hide_taskbar() {
-                log(format!("taskbar was not hidden: {e}"));
-            }
-        } else {
-            recovery::show_taskbar();
+    if enabled {
+        if let Err(e) = recovery::remember_work_areas() {
+            // Без журналу повернути все назад не можна, тому краще нічого не змінювати.
+            log(format!("recovery journal was not written, changing nothing: {e}"));
+            with(|c| c.enabled = false);
+            return;
         }
+        hide_native();
+    } else {
+        recovery::show_taskbar();
+        recovery::show_icons();
     }
-    if enabled != was_enabled {
-        rebuild();
-    }
+    rebuild();
 }

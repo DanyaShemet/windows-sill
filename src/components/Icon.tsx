@@ -91,12 +91,6 @@ const ICONS = {
   moon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />,
   restart: <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4.5v5h-5" />,
   power: <path d="M12 3.5V12M7 6.5a8 8 0 1 0 10 0" />,
-  dock: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="3" />
-      <path d="M8 15.5h8" strokeWidth="2.6" />
-    </>
-  ),
   desktop: (
     <>
       <rect x="3.5" y="5" width="17" height="14" rx="3" />
@@ -139,13 +133,6 @@ const ICONS = {
     <>
       <rect x="2.5" y="7.5" width="16.5" height="9" rx="2.5" />
       <path d="M21.5 10.8v2.4M6 10.5v3M9.5 10.5v3M13 10.5v3" />
-    </>
-  ),
-  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />,
-  island: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="3" />
-      <rect x="8" y="7.5" width="8" height="3.6" rx="1.8" fill="currentColor" />
     </>
   ),
   start: (

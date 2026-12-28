@@ -8,6 +8,13 @@ import { t } from '../strings'
 import { useGlass } from '../useGlass'
 import './Settings.css'
 
+type Tab = 'overview' | 'look'
+
+const TABS: { id: Tab; icon: IconName; name: string }[] = [
+  { id: 'overview', icon: 'home', name: t.overview.title },
+  { id: 'look', icon: 'theme', name: t.overview.look },
+]
+
 function Row({ icon, name, hint, children }: { icon: IconName; name: string; hint?: string; children: ReactNode }) {
   return (
     <div className="settings-row">
@@ -34,6 +41,7 @@ function useMaximised(): boolean {
 
 export function Settings({ settings }: { settings: Values }) {
   const [failed, setFailed] = useState(false)
+  const [tab, setTab] = useState<Tab>('overview')
   const maximised = useMaximised()
   useGlass(settings.blur)
   const change = (patch: Partial<Values>) => {
@@ -50,17 +58,19 @@ export function Settings({ settings }: { settings: Values }) {
           <img src={logo} width={34} height={34} alt="" draggable={false} />
           {t.app}
         </div>
-        <div className="settings-nav" aria-current="page">
-          <Icon name="home" />
-          {s.title}
-        </div>
+        {TABS.map(({ id, icon, name }) => (
+          <button key={id} type="button" className="settings-nav hover" aria-current={id === tab ? 'page' : undefined} onClick={() => setTab(id)}>
+            <Icon name={icon} />
+            {name}
+          </button>
+        ))}
         <button type="button" className="settings-restore hover" onClick={() => void ipc.restoreWindows()}>
           <Icon name="undo" size={18} />
           {s.restore}
         </button>
       </div>
       <div className="settings-main">
-        <h1 data-tauri-drag-region>{s.title}</h1>
+        <h1 data-tauri-drag-region>{TABS.find((x) => x.id === tab)!.name}</h1>
         <div className="settings-caption">
           <button type="button" className="hover" aria-label={t.window.minimise} onClick={() => void currentWindow.minimize()}>
             <Icon name="min" size={18} />
@@ -72,44 +82,45 @@ export function Settings({ settings }: { settings: Values }) {
             <Icon name="close" size={18} />
           </button>
         </div>
-        <Row icon="bar" name={s.bar} hint={s.barHint}>
-          <Switch label={s.bar} on={settings.bar} onChange={(bar) => change({ bar })} />
-        </Row>
-        <Row icon="island" name={s.island} hint={settings.bar ? s.islandHint : s.needsBar}>
-          <Switch label={s.island} on={settings.bar && settings.island} disabled={!settings.bar} onChange={(island) => change({ island })} />
-        </Row>
-        <Row icon="dock" name={s.dock} hint={settings.bar ? s.dockHint : s.needsBar}>
-          <Switch label={s.dock} on={settings.bar && settings.dock} disabled={!settings.bar} onChange={(dock) => change({ dock })} />
-        </Row>
-        <Row icon="folder" name={s.icons} hint={s.iconsHint}>
-          <Switch label={s.icons} on={settings.icons} onChange={(icons) => change({ icons })} />
-        </Row>
-        <Row icon="widgets" name={s.widgets} hint={s.widgetsHint}>
-          {settings.widgets && (
-            <button type="button" className="settings-button hover" onClick={() => void ipc.editDesktop(true)}>
-              {s.arrange}
-            </button>
-          )}
-          <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
-        </Row>
-        <Row icon="blur" name={s.blur} hint={s.blurHint}>
-          <Switch label={s.blur} on={settings.blur} onChange={(blur) => change({ blur })} />
-        </Row>
-        <Row icon="theme" name={s.appearance}>
-          <Segmented
-            label={s.appearance}
-            value={settings.appearance}
-            options={[
-              { value: 'system', label: s.system },
-              { value: 'light', label: s.light },
-              { value: 'dark', label: s.dark },
-            ]}
-            onChange={(appearance) => change({ appearance })}
-          />
-        </Row>
-        <p className="settings-note" role={failed ? 'alert' : undefined}>
-          {failed ? s.saveFailed : s.restoreHint}
-        </p>
+        {tab === 'overview' ? (
+          <>
+            <Row icon="bar" name={s.panels} hint={s.panelsHint}>
+              <Switch label={s.panels} on={settings.panels} onChange={(panels) => change({ panels })} />
+            </Row>
+            <Row icon="widgets" name={s.widgets} hint={s.widgetsHint}>
+              {settings.widgets && (
+                <button type="button" className="settings-button hover" onClick={() => void ipc.editDesktop(true)}>
+                  {s.arrange}
+                </button>
+              )}
+              <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
+            </Row>
+            <p className="settings-note">{s.restoreHint}</p>
+          </>
+        ) : (
+          <>
+            <Row icon="blur" name={s.blur} hint={s.blurHint}>
+              <Switch label={s.blur} on={settings.blur} onChange={(blur) => change({ blur })} />
+            </Row>
+            <Row icon="moon" name={s.appearance}>
+              <Segmented
+                label={s.appearance}
+                value={settings.appearance}
+                options={[
+                  { value: 'system', label: s.system },
+                  { value: 'light', label: s.light },
+                  { value: 'dark', label: s.dark },
+                ]}
+                onChange={(appearance) => change({ appearance })}
+              />
+            </Row>
+          </>
+        )}
+        {failed && (
+          <p className="settings-note" role="alert">
+            {s.saveFailed}
+          </p>
+        )}
       </div>
     </main>
   )

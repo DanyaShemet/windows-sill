@@ -4,16 +4,13 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 export type Appearance = 'system' | 'light' | 'dark'
 
 export interface Settings {
-  bar: boolean
-  icons: boolean
+  panels: boolean
   iconsOpen: boolean
   widgets: boolean
   layout: Widget[] | null
   appearance: Appearance
   blur: boolean
   trayShown: string[]
-  island: boolean
-  dock: boolean
   dockWide: boolean
   dockPins: string[] | null
   startGroups: Group[]

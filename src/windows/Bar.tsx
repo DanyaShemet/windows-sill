@@ -19,7 +19,7 @@ export function Bar({ settings }: { settings: Settings }) {
   const state = useBackendValue(ipc.barState, 'bar-state')
   const { solid, primary } = state ?? { solid: false, primary: false }
   // Відкриті програми основного монітора показує док.
-  const showApps = state && !(primary && settings.dock)
+  const showApps = state && !primary
   const tray = useBackendValue(ipc.trayItems, 'tray') ?? []
   const system = useBackendValue(ipc.system, 'system')
   const [hover, setHover] = useState(false)

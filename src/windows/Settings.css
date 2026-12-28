@@ -54,6 +54,9 @@
   gap: 12px;
   padding: 0 14px;
   font-weight: 500;
+}
+
+.settings-nav[aria-current='page'] {
   background: var(--fill);
 }
 
