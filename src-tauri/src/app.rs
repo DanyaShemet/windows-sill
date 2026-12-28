@@ -35,8 +35,11 @@ use windows::Win32::{
     },
 };
 
-/// Висота вікна смуги в CSS-пікселях разом із місцем для карток вікон. Поза видимими елементами воно обрізане.
-const BAR_WINDOW: f64 = 520.0;
+/// Перше є типовим для Tauri, а власні аргументи його замінюють. Без відеокарти великі прозорі вікна займають 235 МБ замість 430-630.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu";
+/// Висота вікна смуги в CSS-пікселях: на основному моніторі блоки з тінню, на інших ще й картки вікон.
+const BAR_WINDOW: f64 = 72.0;
+const BAR_WINDOW_WITH_CARDS: f64 = 520.0;
 /// Док із місцем для карток вікон над ним.
 const DOCK_WINDOW: f64 = 520.0;
 /// «Пуск» разом із полями для тіні та відстань від нижнього краю екрана.
@@ -133,6 +136,8 @@ fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindo
         return Some(w);
     }
     let built = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        .additional_browser_args(BROWSER_ARGS)
+        .no_redirection_bitmap(true)
         .title("Sill")
         .decorations(false)
         .shadow(false)
@@ -349,9 +354,10 @@ fn sync_bars(app: &AppHandle, places: &[BarPlace]) {
     for (i, p) in places.iter().enumerate() {
         let label = format!("bar-{i}");
         let Some(window) = overlay(app, &label, false) else { continue };
+        let height = if p.primary { BAR_WINDOW } else { BAR_WINDOW_WITH_CARDS };
         // Спершу положення: перехід на інший монітор змінює масштаб і розмір.
         let _ = window.set_position(PhysicalPosition::new(p.monitor.left, p.monitor.top));
-        let _ = window.set_size(PhysicalSize::new((p.monitor.right - p.monitor.left) as u32, (BAR_WINDOW * p.scale) as u32));
+        let _ = window.set_size(PhysicalSize::new((p.monitor.right - p.monitor.left) as u32, (height * p.scale) as u32));
         let state = shell.states.lock().unwrap().get(i).copied().unwrap_or_default();
         let _ = app.emit_to(&label, "bar-state", state);
         show_bar(&window, !state.fullscreen);
@@ -379,6 +385,8 @@ fn open_settings(app: &AppHandle) {
             return;
         }
         let built = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
+            .additional_browser_args(BROWSER_ARGS)
+            .no_redirection_bitmap(true)
             .title("Sill")
             .inner_size(960.0, 700.0)
             .min_inner_size(760.0, 520.0)
