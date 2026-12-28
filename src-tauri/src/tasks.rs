@@ -49,12 +49,17 @@ pub struct App {
     pub recent: i64,
 }
 
+/// Згорнуте вікно відкриваємо лише тоді, коли інших немає.
+fn recent(windows: &[Window]) -> Option<i64> {
+    windows.iter().min_by_key(|w| (w.minimized, w.order)).map(|w| w.id)
+}
+
 /// Програми, що мають вікна на цьому моніторі.
 pub fn on_monitor(apps: &[App], monitor: RECT) -> Vec<App> {
     apps.iter()
         .filter_map(|a| {
             let windows: Vec<Window> = a.windows.iter().filter(|w| w.monitor == monitor).cloned().collect();
-            let recent = windows.iter().min_by_key(|w| (w.minimized, w.order))?.id;
+            let recent = recent(&windows)?;
             Some(App { active: a.active.filter(|id| windows.iter().any(|w| w.id == *id)), recent, windows, ..a.clone() })
         })
         .collect()
@@ -178,6 +183,7 @@ fn refresh(c: &mut Context) {
     }
     for app in &mut next {
         app.active = app.windows.iter().map(|w| w.id).find(|id| *id == c.foreground);
+        app.recent = recent(&app.windows).unwrap_or_default();
     }
     if next != c.apps {
         c.apps = next;
@@ -243,7 +249,10 @@ fn app_id(h: HWND) -> Option<String> {
         }
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
-        process_path(pid)
+        let path = process_path(pid)?;
+        // Вікна Провідника не мають AppUserModelID, а серед установлених програм він є.
+        let explorer = Path::new(&path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("explorer.exe"));
+        Some(if explorer { "Microsoft.Windows.Explorer".into() } else { path })
     }
 }
 
@@ -321,8 +330,13 @@ mod tests {
         };
         let left = on_monitor(std::slice::from_ref(&app), LEFT);
         assert_eq!(left[0].windows.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 2]);
-        // Згорнуте вікно відкривається лише тоді, коли інших немає.
         assert_eq!((left[0].recent, left[0].active), (2, None));
         assert_eq!(on_monitor(&[app], RIGHT)[0].active, Some(3));
+    }
+
+    #[test]
+    fn click_shows_the_last_used_window() {
+        assert_eq!(recent(&[window(1, LEFT, 0, true), window(2, LEFT, 5, false), window(3, RIGHT, 1, false)]), Some(3));
+        assert_eq!(recent(&[window(1, LEFT, 4, true), window(2, LEFT, 2, true)]), Some(2));
     }
 }

@@ -6,16 +6,18 @@ export const MAX_DOCK = 10
 export const MAX_SLOTS = 14
 /** Ширина місця однієї програми в доку, як у Dock.css. */
 export const SLOT = 42
-/** Від середини риски між закріпленими й рештою до першої програми справа. */
-const LINE = 5.5
+/** Від середини риски між закріпленими й рештою до найближчої програми зліва та справа. */
+const LINE = { left: 8.5, right: 5.5 }
 
 /**
- * Куди стане перетягнута програма. Закріплені міняються місцями лише між собою.
+ * Куди стане перетягнута програма. Закріплені міняються місцями, а за рискою (`pins`) відкріплюються, якщо відкриті.
  * Решта закріплюється, щойно її середина перетне риску, інакше `null`: повернеться на місце.
  */
-export function dropIndex(from: number, by: number, pins: number): number | null {
+export function dropIndex(from: number, by: number, pins: number, running: boolean): number | null {
+  const outside = by - ((pins - 1 - from) * SLOT + SLOT / 2 + LINE.left)
+  if (from < pins && running && outside > 0) return pins
   if (from < pins) return Math.max(0, Math.min(pins - 1, from + Math.round(by / SLOT)))
-  const past = -(by + (from - pins) * SLOT + SLOT / 2 + LINE)
+  const past = -(by + (from - pins) * SLOT + SLOT / 2 + LINE.right)
   return pins > 0 && past > 0 ? Math.max(0, pins - Math.round(past / SLOT)) : null
 }
 

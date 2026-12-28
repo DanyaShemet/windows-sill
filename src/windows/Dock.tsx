@@ -74,14 +74,16 @@ export function Dock({ settings }: { settings: Settings }) {
   const canPin = (item: Item | undefined) => !!item?.entry && pins < MAX_DOCK
   const active = !!drag
   const wide = settings.dockWide || hover || active
-  const target = drag && (drag.from < pins || canPin(items[drag.from])) ? dropIndex(drag.from, drag.by, pins) : null
+  const target = drag && (drag.from < pins || canPin(items[drag.from])) ? dropIndex(drag.from, drag.by, pins, !!items[drag.from]?.running) : null
   const shift = (i: number) => {
     if (!drag) return 0
     if (i === drag.from) return drag.by
     if (target === null) return 0
-    if (i > drag.from && i <= target) return -SLOT
+    if (i > drag.from && i <= target && i < pins) return -SLOT
     return i < drag.from && i >= target ? SLOT : 0
   }
+  // Риска відступає, коли програма переходить через неї.
+  const lineShift = !drag || target === null ? 0 : drag.from >= pins ? SLOT : target === pins ? -SLOT : 0
   const move = (e: PointerEvent) => {
     if (!pressed.current) return
     const by = e.clientX - pressed.current.x
@@ -96,7 +98,8 @@ export function Dock({ settings }: { settings: Settings }) {
     const entry = drag && items[drag.from]?.entry
     if (drag && entry && e.type === 'pointerup' && target !== null) {
       const ids = pinned.map((p) => p.id)
-      if (drag.from >= pins) save(ids.toSpliced(target, 0, entry.id))
+      if (target === pins && drag.from < pins) save(ids.toSpliced(drag.from, 1))
+      else if (drag.from >= pins) save(ids.toSpliced(target, 0, entry.id))
       else if (target !== drag.from) save(moveItem(ids, drag.from, target))
     }
     setDrag(null)
@@ -194,7 +197,7 @@ export function Dock({ settings }: { settings: Settings }) {
         )}
         {items.slice(0, pins).map(icon)}
         {pins > 0 && items.length > pins && (
-          <span className="dock-line" data-moving={active} style={drag && drag.from >= pins && target !== null ? { transform: `translateX(${SLOT}px)` } : undefined} />
+          <span className="dock-line" data-moving={active} style={lineShift ? { transform: `translateX(${lineShift}px)` } : undefined} />
         )}
         {items.slice(pins).map((item, k) => icon(item, pins + k))}
         {pins > ALWAYS && (

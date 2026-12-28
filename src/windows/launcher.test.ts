@@ -29,16 +29,20 @@ test('moves an item both ways', () => {
   expect(moveItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
 })
 
-test('dragging past the line pins an app where it is dropped', () => {
+test('dragging past the line pins or unpins an app', () => {
   // Чотири закріплені, перетягуємо першу й другу з відкритих.
-  expect(dropIndex(4, -20, 4)).toBeNull()
-  expect(dropIndex(4, -30, 4)).toBe(4)
-  expect(dropIndex(4, -70, 4)).toBe(3)
-  expect(dropIndex(5, -30, 4)).toBeNull()
-  expect(dropIndex(5, -999, 4)).toBe(0)
-  expect(dropIndex(4, 200, 4)).toBeNull()
-  expect(dropIndex(1, 999, 4)).toBe(3)
-  expect(dropIndex(1, -40, 4)).toBe(0)
+  expect(dropIndex(4, -20, 4, true)).toBeNull()
+  expect(dropIndex(4, -30, 4, true)).toBe(4)
+  expect(dropIndex(4, -70, 4, true)).toBe(3)
+  expect(dropIndex(5, -30, 4, true)).toBeNull()
+  expect(dropIndex(5, -999, 4, true)).toBe(0)
+  expect(dropIndex(4, 200, 4, true)).toBeNull()
+  expect(dropIndex(1, 999, 4, false)).toBe(3)
+  // Відкрита програма за рискою відкріплюється, закрита лишається останньою.
+  expect(dropIndex(1, 999, 4, true)).toBe(4)
+  expect(dropIndex(3, 25, 4, true)).toBe(3)
+  expect(dropIndex(3, 35, 4, true)).toBe(4)
+  expect(dropIndex(1, -40, 4, true)).toBe(0)
 })
 
 test('time of use reads naturally', () => {
