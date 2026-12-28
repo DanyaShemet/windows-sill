@@ -19,7 +19,7 @@ cd src-tauri && cargo test && cargo clippy --all-targets
 ```
 
 Повторний запуск `sill.exe` відкриває вікно Sill. Вихід: «Restore Windows». Аварійно: Ctrl+Alt+Shift+F12.
-Фокус клавіатури у верхню смугу: Ctrl+Alt+Shift+T, назад Escape.
+Фокус клавіатури у верхню смугу: Ctrl+Alt+Shift+B, назад Escape.
 
 ## Структура
 
