@@ -102,6 +102,14 @@ const ICONS = {
       <path d="M12 8.5v6M9.3 12l2.7 2.7 2.7-2.7" />
     </>
   ),
+  start: (
+    <g fill="currentColor" stroke="none">
+      <rect x="3" y="3" width="8.4" height="8.4" rx="1.6" />
+      <rect x="12.6" y="3" width="8.4" height="8.4" rx="1.6" />
+      <rect x="3" y="12.6" width="8.4" height="8.4" rx="1.6" />
+      <rect x="12.6" y="12.6" width="8.4" height="8.4" rx="1.6" />
+    </g>
+  ),
   sill: <path d="M6.5 16V9a5.5 5.5 0 0 1 11 0v7M12 3.5V16M3.5 19.5h17" strokeWidth="2" />,
 } satisfies Record<string, ReactNode>
 

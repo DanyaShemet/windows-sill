@@ -190,7 +190,7 @@ export function Dock({ settings }: { settings: Settings }) {
         {settings.start && (
           <>
             <button type="button" className="dock-start" aria-label={t.start.label} title={t.start.label} aria-expanded={startOpen} onClick={() => void ipc.startMenu(true)}>
-              <Icon name="sill" size={18} />
+              <Icon name="start" size={18} />
             </button>
             {items.length > 0 && <span className="dock-line" />}
           </>
