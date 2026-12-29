@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../components/Icon'
 import { Range } from '../components/Range'
-import { ipc, type Quick, type QuickToggle, type Settings } from '../ipc'
+import { ipc, type Quick, type QuickToggle, type Settings, type UsageOrder } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
@@ -112,6 +112,16 @@ export function Dashboard({ settings }: { settings: Settings }) {
   }
   const dark = settings.appearance === 'dark' || (settings.appearance === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   const d = t.dashboard
+  const meter = (view: UsageOrder) => ({
+    type: 'button' as const,
+    className: 'meter',
+    disabled: !settings.monitor,
+    title: settings.monitor ? t.monitor.open : undefined,
+    onClick: () => {
+      void ipc.dashboard(false)
+      void ipc.showMonitor(view)
+    },
+  })
   return (
     <section className="glass dashboard" data-solid={solid} data-open={open} data-margin={SHADOW} aria-label={d.label} onContextMenu={(e) => e.preventDefault()}>
       <div className="quicks">
@@ -123,14 +133,14 @@ export function Dashboard({ settings }: { settings: Settings }) {
       {/* Щоразу відкривається на поточному місяці. */}
       <Calendar key={String(open)} now={now} />
       <div className="meters">
-        <div>
+        <button {...meter('cpu')}>
           <div className="meter-name">
             <span>{d.cpu}</span>
             <span className="num">{percent(cpu.at(-1))}</span>
           </div>
           <Reeds values={cpu} count={SAMPLES} />
-        </div>
-        <div>
+        </button>
+        <button {...meter('memory')}>
           <div className="meter-name">
             <span>{d.memory}</span>
             <span className="num">{percent(memory?.share)}</span>
@@ -138,7 +148,7 @@ export function Dashboard({ settings }: { settings: Settings }) {
           <div className="memory" aria-hidden="true">
             <i style={{ height: `${memory?.share ?? 0}%` }} />
           </div>
-        </div>
+        </button>
       </div>
       {volume ? (
         <div className="volume">

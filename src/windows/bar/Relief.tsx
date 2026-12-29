@@ -46,7 +46,11 @@ function Actions() {
   const state = usePolled(ipc.developer, EVERY, true)
   const [stopped, setStopped] = useState<boolean | null>(null)
   const readWallpaper = () => ipc.wallpaperStopped().then(setStopped)
-  useEffect(() => void readWallpaper(), [])
+  useEffect(() => {
+    void ipc.stretchBar(true)
+    void readWallpaper()
+    return () => void ipc.stretchBar(false)
+  }, [])
   const r = t.relief
   const sessions = state?.sessions
   return (

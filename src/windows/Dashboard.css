@@ -118,6 +118,22 @@
   gap: 20px;
 }
 
+.meter {
+  text-align: left;
+  border-radius: 12px;
+  outline-offset: 6px;
+  transition: opacity 0.16s;
+}
+
+.meter:enabled:hover {
+  opacity: 0.8;
+}
+
+.meter:disabled {
+  color: inherit;
+  cursor: default;
+}
+
 .meter-name {
   display: flex;
   justify-content: space-between;

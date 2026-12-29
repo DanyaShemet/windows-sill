@@ -332,6 +332,7 @@ export const ipc = {
   developer: () => invoke<Developer | null>('developer_state'),
   /** `null`: Wallpaper Engine не працює. */
   wallpaperStopped: () => invoke<boolean | null>('wallpaper_stopped'),
+  stretchBar: (on: boolean) => invoke<void>('stretch_bar', { on }),
   stopSessions: () => invoke<void>('stop_sessions'),
   shutdownWsl: () => invoke<boolean>('shutdown_wsl'),
   worktrees: () => invoke<Worktree[]>('worktrees'),

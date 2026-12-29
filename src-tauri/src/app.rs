@@ -770,6 +770,13 @@ async fn toggle_desktop() {
     tasks::toggle_desktop();
 }
 
+/// Основна смуга низька заради відеопам'яті, тому місце для панелі має лише доки та відкрита.
+#[tauri::command]
+async fn stretch_bar(window: WebviewWindow, on: bool) -> tauri::Result<()> {
+    let height = if on { BAR_WINDOW_WITH_CARDS } else { BAR_WINDOW };
+    window.set_size(PhysicalSize::new(window.inner_size()?.width, (height * window.scale_factor()?) as u32))
+}
+
 #[tauri::command]
 async fn leave_bar(shell: State<'_, Shell>) -> Result<(), String> {
     if let Some(h) = shell.before_bar.lock().unwrap().take() {
@@ -872,7 +879,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
         .invoke_handler(tauri::generate_handler![
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, badges, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
-            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
+            all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, stretch_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
             autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees, wallpaper_stopped, stop_sessions, shutdown_wsl
         ])
