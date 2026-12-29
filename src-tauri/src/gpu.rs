@@ -17,9 +17,8 @@ const OWN_MEMORY: usize = 1 << 30;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Memory {
     used: u64,
-    total: u64,
-    /// Пам'ять самої відеокарти, а не частина RAM.
-    own: bool,
+    /// Обсяг пам'яті самої відеокарти. `None`: вбудована, бере частину RAM, і межа Windows для неї не є окремою пам'яттю.
+    total: Option<u64>,
 }
 
 /// Відкритий запит: лічильникам навантаження потрібне попереднє вимірювання.
@@ -80,17 +79,16 @@ pub fn load() -> Option<f64> {
     engines.into_values().reduce(f64::max).map(|v| v.min(100.0))
 }
 
-/// Основна відеокарта: назва в лічильниках, обсяг пам'яті, чи власна вона.
-fn adapter() -> Option<&'static (String, u64, bool)> {
-    static ADAPTER: OnceLock<Option<(String, u64, bool)>> = OnceLock::new();
+/// Основна відеокарта: назва в лічильниках і обсяг власної пам'яті.
+fn adapter() -> Option<&'static (String, Option<u64>)> {
+    static ADAPTER: OnceLock<Option<(String, Option<u64>)>> = OnceLock::new();
     ADAPTER
         .get_or_init(|| unsafe {
             let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
             let all = (0..).map_while(|i| factory.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok());
             let main = all.filter(|a| a.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).max_by_key(|a| a.DedicatedVideoMemory)?;
-            let own = main.DedicatedVideoMemory >= OWN_MEMORY;
             let name = format!("luid_0x{:08x}_0x{:08x}", main.AdapterLuid.HighPart, main.AdapterLuid.LowPart);
-            Some((name, if own { main.DedicatedVideoMemory } else { main.SharedSystemMemory } as u64, own))
+            Some((name, (main.DedicatedVideoMemory >= OWN_MEMORY).then_some(main.DedicatedVideoMemory as u64)))
         })
         .as_ref()
 }
@@ -98,10 +96,10 @@ fn adapter() -> Option<&'static (String, u64, bool)> {
 pub fn memory() -> Option<Memory> {
     static OWN: Counter = Counter::new();
     static SHARED: Counter = Counter::new();
-    let (name, total, own) = adapter()?;
-    let list = if *own { OWN.read(w!("\\GPU Adapter Memory(*)\\Dedicated Usage")) } else { SHARED.read(w!("\\GPU Adapter Memory(*)\\Shared Usage")) }?;
+    let (name, total) = adapter()?;
+    let list = if total.is_some() { OWN.read(w!("\\GPU Adapter Memory(*)\\Dedicated Usage")) } else { SHARED.read(w!("\\GPU Adapter Memory(*)\\Shared Usage")) }?;
     let mine: Vec<f64> = list.iter().filter(|(n, _)| n.to_lowercase().starts_with(name)).map(|(_, v)| *v).collect();
-    (!mine.is_empty()).then(|| Memory { used: mine.iter().sum::<f64>() as u64, total: *total, own: *own })
+    (!mine.is_empty()).then(|| Memory { used: mine.iter().sum::<f64>() as u64, total: *total })
 }
 
 /// Відеопам'ять за номером процесу. `Shared Usage` на вбудованій відеокарті лише росте й доходить до сотень гігабайтів,
@@ -125,7 +123,8 @@ mod tests {
     fn answers_agree() {
         // На машині без відеокарти лічильників немає.
         let Some(m) = memory() else { return };
-        assert!(m.used <= m.total);
-        assert!(by_process().values().all(|v| *v <= m.total));
+        assert!(m.total.is_none_or(|t| m.used <= t));
+        // Хибний лічильник давав би сотні гігабайтів.
+        assert!(by_process().values().all(|v| *v < 100 << 30));
     }
 }

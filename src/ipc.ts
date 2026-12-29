@@ -200,11 +200,10 @@ export interface TopUsage {
   video: VideoMemory | null
 }
 
-/** Байти. `own`: пам'ять самої відеокарти, а не частина RAM. */
+/** Байти. `total`: обсяг самої відеокарти, а вбудована бере частину RAM і свого обсягу не має. */
 export interface VideoMemory {
   used: number
-  total: number
-  own: boolean
+  total: number | null
 }
 
 export type MonitorView = 'cpu' | 'memory' | 'overview'

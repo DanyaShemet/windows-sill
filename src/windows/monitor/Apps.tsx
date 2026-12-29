@@ -16,7 +16,9 @@ export function Apps({ order, onOrder, load, on }: { order: UsageOrder; onOrder:
   const apps = top?.apps
   const { cpu } = load
   const video = top?.video
-  const memory = order === 'video' ? video && { ...video, share: Math.round((video.used / video.total) * 100) } : load.memory
+  const memory = order === 'memory' ? load.memory : video?.total ? { used: video.used, total: video.total, share: Math.round((video.used / video.total) * 100) } : null
+  // Вбудована відеокарта: окремої пам'яті немає, тож немає й відсотка від неї.
+  const shared = order === 'video' && video?.total === null
   const m = t.monitor
   const byCpu = order === 'cpu'
   const value = (a: Usage) => (byCpu ? a.cpu : a.memory)
@@ -36,11 +38,11 @@ export function Apps({ order, onOrder, load, on }: { order: UsageOrder; onOrder:
         onChange={onOrder}
       />
       <div className="monitor-total">
-        <span className="monitor-value num">{percent(byCpu ? cpu.at(-1) : memory?.share)}</span>
-        <span className="monitor-note num">{byCpu ? m.lastMinute : memory && t.desktop.memory(gb(memory.used, 1), gb(memory.total, 0))}</span>
+        <span className="monitor-value num">{shared ? size(video.used) : percent(byCpu ? cpu.at(-1) : memory?.share)}</span>
+        <span className="monitor-note num">{shared ? m.videoRam : byCpu ? m.lastMinute : memory && t.desktop.memory(gb(memory.used, 1), gb(memory.total, 0))}</span>
         {byCpu ? (
           <Reeds values={cpu} count={SAMPLES} />
-        ) : (
+        ) : !shared && (
           <div className="monitor-memory" aria-hidden="true">
             <i style={{ width: `${memory?.share ?? 0}%` }} />
           </div>

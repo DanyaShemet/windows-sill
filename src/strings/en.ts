@@ -134,6 +134,7 @@ export const en = {
     videoShort: 'Video',
     videoOwn: 'Memory of the graphics card',
     videoShared: 'The part of RAM that graphics uses',
+    videoRam: 'of RAM used by graphics',
     videoNone: 'Windows does not report video memory on this computer.',
     of: (used: string, total: string) => `${used} of ${total}`,
     wslOff: 'WSL is not running.',
