@@ -69,10 +69,6 @@
   visibility: visible;
 }
 
-.dock-item[data-shown='true'][data-moving='false']:hover {
-  width: 50px;
-}
-
 .dock-item[data-moving='true'] {
   transition: transform 0.2s var(--ease-out);
 }
@@ -98,12 +94,13 @@
 
 .dock-app img {
   flex: none;
-  transition: width 0.2s var(--ease-out), height 0.2s var(--ease-out);
+  transform-origin: bottom;
+  transition: transform 0.2s var(--ease-out);
 }
 
+/* Не розмір: від нього змінюється ширина дока, і Windows перекроює вікно щокадру. */
 .dock-item[data-moving='false']:hover .dock-app img {
-  width: 42px;
-  height: 42px;
+  transform: scale(1.23);
 }
 
 .dock-app .app-letter {

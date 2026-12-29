@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::{
     sync::{
         OnceLock,
-        mpsc::{Receiver, Sender, channel},
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     thread,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use windows::{
     Foundation::TypedEventHandler,
@@ -26,9 +26,14 @@ const TICKS: f64 = 10_000_000.0;
 /// Мілісекунд між 1601 і 1970 роком.
 const EPOCH: i64 = 11_644_473_600_000;
 const MAX_COVER: u64 = 8 * 1024 * 1024;
+/// Між піснями програма може на мить зникнути або віддати порожню назву.
+const BETWEEN_SONGS: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Media {
+    /// AppUserModelID програми, а без нього назва її файлу.
+    #[serde(skip)]
+    pub app: String,
     pub title: String,
     pub artist: String,
     pub cover: Option<String>,
@@ -94,8 +99,18 @@ fn run(events: Receiver<Event>, listener: impl Fn(Option<Media>)) -> Result<()> 
     }))?;
     let mut current: Option<Watched> = None;
     let mut last = None;
+    let mut silent: Option<Instant> = None;
     post(Event::Session);
-    while let Ok(first) = events.recv() {
+    loop {
+        let first = match silent {
+            None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(since) => events.recv_timeout(BETWEEN_SONGS.saturating_sub(since.elapsed())),
+        };
+        let first = match first {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => Event::Changed,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
         // Зміна пісні приносить кілька подій поспіль, читаємо стан один раз.
         let mut sought = None;
         for event in std::iter::once(first).chain(events.try_iter()) {
@@ -118,6 +133,10 @@ fn run(events: Receiver<Event>, listener: impl Fn(Option<Media>)) -> Result<()> 
             m.position = seconds;
             m.at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
         }
+        if now.is_none() && last.is_some() && silent.get_or_insert_with(Instant::now).elapsed() < BETWEEN_SONGS {
+            continue;
+        }
+        silent = None;
         if now != last {
             last.clone_from(&now);
             listener(now);
@@ -174,6 +193,7 @@ fn read(session: &Session) -> Result<Media> {
     let timeline = session.GetTimelineProperties()?;
     let start = timeline.StartTime()?.duration;
     Ok(Media {
+        app: session.SourceAppUserModelId()?.to_string_lossy(),
         title: properties.Title()?.to_string_lossy(),
         artist: properties.Artist()?.to_string_lossy(),
         cover: properties.Thumbnail().ok().and_then(|t| cover(&t).ok()),

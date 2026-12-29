@@ -11,7 +11,6 @@ use std::{
     cell::RefCell,
     sync::{Mutex, mpsc},
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
@@ -27,8 +26,6 @@ const TIMER_WATCH: usize = 1;
 const TIMER_JOIN: usize = 2;
 /// Новий Explorer має спершу спокійно запуститися: поки поруч є чуже вікно трея, він поводиться інакше.
 const EXPLORER_START: u32 = 6000;
-/// Зміна іконки невдовзі після кліку означає, що повідомлення прочитано.
-const READING: Duration = Duration::from_secs(60);
 
 /// Гучність, мережа й живлення: їх показує системна частина смуги.
 const SYSTEM_ICONS: [u128; 3] = [0x7820ae73_23e3_4229_82c1_e41cb67d5b9c, 0x7820ae74_23e3_4229_82c1_e41cb67d5b9c, 0x7820ae75_23e3_4229_82c1_e41cb67d5b9c];
@@ -40,36 +37,6 @@ pub struct TrayItem {
     pub app: String,
     pub tip: String,
     pub icon: String,
-    pub attention: bool,
-}
-
-/// Чи хоче програма уваги. Позначки намальовані в самій іконці, тож дивимося на її зміни.
-#[derive(Clone, Debug, Default)]
-struct Attention {
-    calm: Option<String>,
-    dismissed: Option<String>,
-    opened: Option<Instant>,
-    balloon: bool,
-}
-
-impl Attention {
-    fn icon_changed(&mut self, icon: &str, now: Instant) {
-        let reading = self.opened.is_some_and(|t| now - t < READING);
-        if self.calm.is_none() || reading {
-            self.calm = Some(icon.into());
-        }
-        self.dismissed = None;
-    }
-
-    fn opened(&mut self, icon: Option<&str>, now: Instant) {
-        self.opened = Some(now);
-        self.dismissed = icon.map(Into::into);
-        self.balloon = false;
-    }
-
-    fn wanted(&self, icon: &str) -> bool {
-        self.balloon || self.calm.as_deref() != Some(icon) && self.dismissed.as_deref() != Some(icon)
-    }
 }
 
 #[derive(Clone, Default)]
@@ -83,7 +50,6 @@ struct Item {
     tip: String,
     app: String,
     icon: Option<String>,
-    attention: Attention,
 }
 
 impl Item {
@@ -330,7 +296,7 @@ fn publish(c: &mut Context) {
         .filter_map(|i| {
             let icon = i.icon.clone()?;
             let tip = if i.tip.is_empty() { i.app.trim_end_matches(".exe").to_string() } else { i.tip.clone() };
-            Some(TrayItem { id: i.id(), app: i.app.clone(), tip, attention: i.attention.wanted(&icon), icon })
+            Some(TrayItem { id: i.id(), app: i.app.clone(), tip, icon })
         })
         .collect();
     if items != c.sent {
@@ -351,7 +317,6 @@ struct Message {
     icon: Option<u32>,
     tip: Option<String>,
     hidden: Option<bool>,
-    balloon: bool,
     version: u32,
 }
 
@@ -382,7 +347,6 @@ impl Message {
             icon: flags.contains(NIF_ICON).then(|| number(20)),
             tip: flags.contains(NIF_TIP).then(|| string(24, 128)),
             hidden: (flags.contains(NIF_STATE) && number(284) & NIS_HIDDEN.0 != 0).then(|| number(280) & NIS_HIDDEN.0 != 0),
-            balloon: flags.contains(NIF_INFO) && !string(288, 256).is_empty(),
             version: number(800),
         })
     }
@@ -427,12 +391,10 @@ fn receive(items: &mut Vec<Item>, m: &Message) -> bool {
     // Малюємо одразу: програма може знищити оригінал, щойно ми відповімо.
     if let Some(raw) = m.icon {
         let icon = icons::from_icon(HICON(owner(raw).0), false);
-        if icon.is_some() && icon != item.icon {
-            item.attention.icon_changed(icon.as_deref().unwrap_or_default(), Instant::now());
+        if icon.is_some() {
             item.icon = icon;
         }
     }
-    item.attention.balloon |= m.balloon;
     true
 }
 
@@ -447,13 +409,7 @@ pub enum Press {
 }
 
 pub fn press(id: &str, press: Press) {
-    let item = {
-        let mut items = ITEMS.lock().unwrap();
-        let Some(item) = items.iter_mut().find(|i| i.id() == id) else { return };
-        let icon = item.icon.clone();
-        item.attention.opened(icon.as_deref(), Instant::now());
-        item.clone()
-    };
+    let Some(item) = ITEMS.lock().unwrap().iter().find(|i| i.id() == id).cloned() else { return };
     let mut at = POINT::default();
     let mut pid = 0;
     unsafe {
@@ -531,26 +487,5 @@ mod tests {
         assert!(send(&mut items, NIM_DELETE, NOTIFY_ICON_DATA_FLAGS(0)));
         assert!(items.is_empty());
         assert!(!send(&mut items, NIM_DELETE, NOTIFY_ICON_DATA_FLAGS(0)));
-    }
-
-    #[test]
-    fn attention_follows_icon_changes() {
-        let start = Instant::now();
-        let mut a = Attention::default();
-        a.icon_changed("calm", start);
-        assert!(!a.wanted("calm"));
-        a.icon_changed("unread", start);
-        assert!(a.wanted("unread"));
-        // Прочитано деінде.
-        a.icon_changed("calm", start);
-        assert!(!a.wanted("calm"));
-        // Відкрито з трея: ця сама позначка більше не турбує, а наступна зміна означає спокій.
-        a.icon_changed("unread", start);
-        a.opened(Some("unread"), start);
-        assert!(!a.wanted("unread"));
-        a.icon_changed("calm2", start + Duration::from_secs(5));
-        assert!(!a.wanted("calm2"));
-        a.icon_changed("unread", start + Duration::from_secs(100));
-        assert!(a.wanted("unread"));
     }
 }

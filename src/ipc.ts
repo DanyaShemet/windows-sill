@@ -95,7 +95,6 @@ export interface TrayItem {
   app: string
   tip: string
   icon: string
-  attention: boolean
 }
 
 export interface System {
@@ -189,6 +188,7 @@ export const ipc = {
   openWindowsSettings: (page: 'display' | 'sound' | 'wifi' | 'bluetooth' | 'all') => invoke<void>('open_windows_settings', { page }),
   dashboard: (open: boolean) => invoke<void>('dashboard', { open }),
   media: () => invoke<Media | null>('media_state'),
+  openPlayer: () => invoke<void>('open_player'),
   mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),
   mixer: () => invoke<Channel[]>('mixer'),
   setAppVolume: (id: string, level: number) => invoke<void>('set_app_volume', { id, level }),

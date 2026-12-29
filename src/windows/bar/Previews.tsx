@@ -4,27 +4,44 @@ import { type App, ipc } from '../../ipc'
 import { t } from '../../strings'
 import { usePopupShift } from './usePopupShift'
 
+const SETTLED_FRAMES = 20
+
 /** Картки вікон. Живе зображення Windows малює сама поверх `[data-window]`. */
 export function Previews({ app, onDone }: { app: App; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   usePopupShift(box)
+  const wake = useRef(() => {})
+  useEffect(() => wake.current())
   useEffect(() => {
     let frame = 0
     let last = ''
-    // Картка зсувається разом з іконкою, а Windows про це не знає, тому стежимо, поки вона відкрита.
+    let still = 0
+    // Картка зсувається разом з іконкою, а Windows про це не знає, тому стежимо, доки рух не завершиться.
     const track = () => {
       const slots = [...box.current!.querySelectorAll<HTMLElement>('[data-window]')].map((el) => {
         const r = el.getBoundingClientRect()
         return { id: Number(el.dataset.window), x: r.x, y: r.y, width: r.width, height: r.height }
       })
       const key = JSON.stringify(slots)
-      if (key !== last) void ipc.setThumbnails(slots)
-      last = key
-      frame = requestAnimationFrame(track)
+      if (key === last) still += 1
+      else {
+        still = 0
+        last = key
+        void ipc.setThumbnails(slots)
+      }
+      frame = still < SETTLED_FRAMES ? requestAnimationFrame(track) : 0
     }
-    track()
+    wake.current = () => {
+      still = 0
+      if (!frame) track()
+    }
+    wake.current()
+    const moved = () => wake.current()
+    document.addEventListener('transitionrun', moved)
     return () => {
       cancelAnimationFrame(frame)
+      document.removeEventListener('transitionrun', moved)
+      wake.current = () => {}
       void ipc.setThumbnails([])
     }
   }, [])

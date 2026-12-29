@@ -11,7 +11,6 @@ export const en = {
     tray: 'Background apps',
     trayKeep: 'Keep background apps open',
     trayHide: 'Hide background apps',
-    needsAttention: (name: string) => `${name}, needs attention`,
   },
   dock: {
     label: 'Dock',
@@ -60,6 +59,7 @@ export const en = {
     position: 'Position in track',
     tabs: { music: 'Music', focus: 'Focus timer', sound: 'Volume by app' },
     focus: 'Focus timer',
+    openPlayer: 'Open the player',
     focusUntil: (time: string) => `Focus until ${time}`,
     focusPaused: 'Focus is paused',
     focusDone: 'Focus time is over',

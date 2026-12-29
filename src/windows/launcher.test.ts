@@ -16,6 +16,9 @@ test('open window is matched by id or by program path', () => {
   expect(isOpen(entry('Chrome'), app('Chrome'))).toBe(true)
   expect(isOpen(entry('Tool', 'C:\\Tool.exe'), app('c:\\tool.EXE'))).toBe(true)
   expect(isOpen(entry('Tool'), app(''))).toBe(false)
+  expect(isOpen(entry('Docker', 'C:\\Docker\\Docker.exe'), app('C:\\Docker\\frontend\\Docker.exe'))).toBe(true)
+  expect(isOpen(entry('Docker', 'C:\\Docker\\Docker.exe'), app('C:\\Docker\\frontend\\Other Docker.exe'))).toBe(false)
+  expect(isOpen(entry('Docker', 'C:\\Docker\\Docker.exe'), app('C:\\Other\\Docker.exe'))).toBe(false)
 })
 
 test('app is in one group at most and empty groups go away', () => {

@@ -21,8 +21,16 @@ export function dropIndex(from: number, by: number, pins: number, running: boole
   return pins > 0 && past > 0 ? Math.max(0, pins - Math.round(past / SLOT)) : null
 }
 
-/** Вікно без власного AppUserModelID упізнаємо за шляхом до програми. */
-export const isOpen = (entry: Entry, app: App) => app.id === entry.id || (!!entry.target && app.id.toLowerCase() === entry.target.toLowerCase())
+/**
+ * Вікно без власного AppUserModelID упізнаємо за шляхом до програми. Ярлик Docker запускає файл,
+ * який відкриває однойменний із вкладеної теки, тому однакова назва всередині теки програми теж підходить.
+ */
+export function isOpen(entry: Entry, app: App): boolean {
+  if (app.id === entry.id) return true
+  const [target, path] = [entry.target.toLowerCase(), app.id.toLowerCase()]
+  const name = target.lastIndexOf('\\') + 1
+  return name > 0 && path.startsWith(target.slice(0, name)) && path.endsWith(target.slice(name - 1))
+}
 
 export const pick = (apps: Entry[], ids: string[]) => ids.flatMap((id) => apps.find((a) => a.id === id) ?? [])
 

@@ -537,6 +537,19 @@ async fn media_state(shell: State<'_, Shell>) -> Result<Option<Media>, String> {
     Ok(shell.media.lock().unwrap().clone())
 }
 
+/// Показує вікно програми, де грає музика. Коли вікна немає, запускає її: так вона повертається з трея.
+#[tauri::command]
+async fn open_player(shell: State<'_, Shell>) -> Result<(), String> {
+    let Some(id) = shell.media.lock().unwrap().as_ref().map(|m| m.app.clone()) else { return Ok(()) };
+    let file = format!("\\{}", id.to_lowercase());
+    let window = shell.apps.lock().unwrap().iter().find(|a| a.id == id || a.id.to_lowercase().ends_with(&file)).map(|a| a.recent);
+    match window {
+        Some(w) => tasks::activate(w),
+        None => launcher::launch(&id),
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn media_action(action: media::Action) {
     media::act(action);
@@ -686,7 +699,7 @@ pub fn run(guard_pid: u32) {
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
-            dashboard, media_state, media_action, mixer, set_app_volume, set_volume, quick_state, set_quick,
+            dashboard, media_state, media_action, open_player, mixer, set_app_volume, set_volume, quick_state, set_quick,
             desktop_items, desktop_menu, edit_desktop, load
         ])
         .setup(|app| {

@@ -27,14 +27,13 @@ function TrayIcon({ item, visible, onDrop, onDrag }: { item: TrayItem; visible: 
       if (e.type === 'pointerup') onDrop(e.clientX)
     }
   }
-  const label = item.attention ? t.bar.needsAttention(item.tip) : item.tip
   return (
     <div className="tray-item" data-visible={visible}>
       <button
         type="button"
         className="tray-button hover"
         title={item.tip}
-        aria-label={label}
+        aria-label={item.tip}
         style={shift ? { transform: `translateX(${shift}px)`, transition: 'none', zIndex: 1 } : undefined}
         onPointerDown={(e) => {
           if (e.button !== 0) return
@@ -82,7 +81,7 @@ export function Tray({ items, settings, open, onHover, pinned, onPin }: {
   const label = pinned ? t.bar.trayHide : t.bar.trayKeep
   return (
     <div className="tray" role="group" aria-label={t.bar.tray} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
-      {items.filter((i) => !always(i)).map((i) => icon(i, show || i.attention))}
+      {items.filter((i) => !always(i)).map((i) => icon(i, show))}
       <button ref={chevron} type="button" className="tray-button hover" aria-label={label} title={label} aria-expanded={open} onClick={onPin}>
         <span className="tray-chevron" data-open={show}>
           <Icon name="chevron" size={18} />

@@ -29,13 +29,13 @@ function MusicTab({ media }: { media: Media | null }) {
   const at = songPosition(media, media.playing ? now : media.at)
   return (
     <>
-      <div className="song">
+      <button type="button" className="song" title={t.island.openPlayer} onClick={() => void ipc.openPlayer()}>
         <Cover media={media} size={92} radius={16} />
-        <div className="song-text">
-          <div className="song-title">{media.title}</div>
-          <div className="song-artist">{media.artist}</div>
-        </div>
-      </div>
+        <span className="song-text">
+          <span className="song-title">{media.title}</span>
+          <span className="song-artist">{media.artist}</span>
+        </span>
+      </button>
       {media.duration > 0 && (
         <Range label={t.island.position} value={at} max={media.duration} text={clock(at)} disabled={!media.seek} onCommit={(s) => void ipc.mediaAction({ seek: s })} />
       )}
