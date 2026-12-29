@@ -146,7 +146,7 @@ export function Island({ settings }: { settings: Settings }) {
 
   const timing = focus.state !== 'idle'
   const folded = tray.open ? 'mini' : top ? 'strip' : 'small'
-  const view = open && !tray.open ? 'big' : folded
+  const view = open ? 'big' : folded
   const crowded = tray.left < innerWidth / 2 + HALF[folded] + GAP
   const hidden = view === 'mini' && !media && !timing
   useEffect(() => {
@@ -179,7 +179,14 @@ export function Island({ settings }: { settings: Settings }) {
   )
 
   const content: Record<typeof view, () => ReactNode> = {
-    mini: () => (media ? <><Cover media={media} size={18} radius={9} /><PlayButton media={media} size={24} /></> : time),
+    mini: () => (
+      <>
+        <button type="button" className="island-open" aria-label={t.island.open} onClick={expand}>
+          {media ? <Cover media={media} size={18} radius={9} /> : time}
+        </button>
+        {media && <PlayButton media={media} size={24} />}
+      </>
+    ),
     small: () => pill(32, 18),
     strip: () => (
       <>
