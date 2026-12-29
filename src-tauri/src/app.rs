@@ -1,4 +1,5 @@
 use crate::{
+    badges::Badges,
     bars::{BarPlace, BarState, Bars, Listener, WIDGETS},
     glass::{self, Pane},
     desktop::{self, Item},
@@ -58,6 +59,7 @@ struct Shell {
     tray: Mutex<Option<Tray>>,
     apps: Mutex<Vec<App>>,
     tray_items: Mutex<Vec<TrayItem>>,
+    badges: Mutex<Badges>,
     system: Mutex<System>,
     primary: Mutex<Option<BarPlace>>,
     dock: Mutex<DockState>,
@@ -423,11 +425,17 @@ fn apply(app: &AppHandle, settings: &Settings) {
     if !settings.panels {
         *tray = None;
     } else if tray.is_none() {
-        let app = app.clone();
-        let started = Tray::start(move |items| {
-            let _ = app.emit("tray", &items);
-            *app.state::<Shell>().tray_items.lock().unwrap() = items;
-        });
+        let (app, dock) = (app.clone(), app.clone());
+        let started = Tray::start(
+            move |items| {
+                let _ = app.emit("tray", &items);
+                *app.state::<Shell>().tray_items.lock().unwrap() = items;
+            },
+            move |badges| {
+                let _ = dock.emit_to("dock", "badges", &badges);
+                *dock.state::<Shell>().badges.lock().unwrap() = badges;
+            },
+        );
         *tray = started.inspect_err(|e| log(format!("tray did not start: {e}"))).ok();
     }
     if let Some(b) = shell.bars.lock().unwrap().as_ref() {
@@ -468,6 +476,11 @@ async fn apps(window: WebviewWindow, shell: State<'_, Shell>) -> Result<Vec<App>
 #[tauri::command]
 async fn tray_items(shell: State<'_, Shell>) -> Result<Vec<TrayItem>, String> {
     Ok(shell.tray_items.lock().unwrap().clone())
+}
+
+#[tauri::command]
+async fn badges(shell: State<'_, Shell>) -> Result<Badges, String> {
+    Ok(shell.badges.lock().unwrap().clone())
 }
 
 #[tauri::command]
@@ -696,7 +709,7 @@ pub fn run(guard_pid: u32) {
             response.body(png.unwrap_or_default()).expect("valid response")
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, system_state, activate_window,
+            get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, badges, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, mixer, set_app_volume, set_volume, quick_state, set_quick,
@@ -714,6 +727,7 @@ pub fn run(guard_pid: u32) {
                 tray: Mutex::default(),
                 apps: Mutex::default(),
                 tray_items: Mutex::default(),
+                badges: Mutex::default(),
                 system: Mutex::default(),
                 primary: Mutex::default(),
                 dock: Mutex::default(),

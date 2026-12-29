@@ -20,6 +20,8 @@ export const en = {
     launch: 'Launch again',
     pin: 'Pin to dock',
     unpin: 'Unpin from dock',
+    close: (windows: number) => (windows > 1 ? 'Close all windows' : 'Close window'),
+    news: (count: string | null) => (count ? `${count} new` : 'new notifications'),
   },
   desktop: {
     kinds: { clock: 'Clock', music: 'Music', cpu: 'CPU', memory: 'Memory', battery: 'Battery' },

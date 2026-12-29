@@ -1,7 +1,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Menu, type MenuItem } from '../components/Menu'
-import { type App, type Entry, ipc, type Settings } from '../ipc'
+import { type App, type Entry, iconUrl, ipc, type Settings } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
@@ -36,6 +36,7 @@ export function Dock({ settings }: { settings: Settings }) {
   const { covered } = useBackendValue(ipc.dockState, 'dock-state') ?? { covered: false }
   const catalog = useBackendValue(ipc.catalog, 'catalog')
   const open = useBackendValue(ipc.allApps, 'all-apps') ?? []
+  const badges = useBackendValue(ipc.badges, 'badges') ?? {}
   const startOpen = useBackendValue(closed, 'start-open') ?? false
   const [hover, setHover] = useState(false)
   const [menu, setMenu] = useState('')
@@ -106,18 +107,27 @@ export function Dock({ settings }: { settings: Settings }) {
   }
 
   const menuOf = (item: Item, i: number): MenuItem[] => {
-    const { entry } = item
-    if (!entry) return []
+    const { entry, running } = item
     const out: MenuItem[] = []
-    if (item.running) out.push({ label: t.dock.launch, run: () => void ipc.launchApp(entry.id) })
-    if (i < pins) out.push({ label: t.dock.unpin, run: () => save((settings.dockPins ?? []).filter((id) => id !== entry.id)) })
-    else if (canPin(item)) out.push({ label: t.dock.pin, run: () => save([...(settings.dockPins ?? []), entry.id]) })
+    if (entry) {
+      if (running) out.push({ label: t.dock.launch, run: () => void ipc.launchApp(entry.id) })
+      if (i < pins) out.push({ label: t.dock.unpin, run: () => save((settings.dockPins ?? []).filter((id) => id !== entry.id)) })
+      else if (canPin(item)) out.push({ label: t.dock.pin, run: () => save([...(settings.dockPins ?? []), entry.id]) })
+    }
+    if (running) {
+      const close = () => {
+        for (const w of running.windows) void ipc.closeWindow(w.id)
+      }
+      out.push({ label: t.dock.close(running.windows.length), run: close })
+    }
     return out
   }
 
   const icon = (item: Item, i: number) => {
     const { running } = item
     const actions = menu === item.id ? menuOf(item, i) : []
+    const badge = running?.windows.map((w) => badges[w.id]).find(Boolean)
+    const label = running ? t.dock.running(item.name) : item.name
     return (
       <div
         key={item.id}
@@ -145,7 +155,7 @@ export function Dock({ settings }: { settings: Settings }) {
         <button
           type="button"
           className="dock-app"
-          aria-label={running ? t.dock.running(item.name) : item.name}
+          aria-label={badge ? `${label}, ${t.dock.news(badge.count)}` : label}
           // Над відкритою програмою вже є картка з назвою вікна.
           title={running ? undefined : item.name}
           onPointerDown={(e) => {
@@ -169,6 +179,8 @@ export function Dock({ settings }: { settings: Settings }) {
           }}
         >
           <AppIcon app={item} size={ICON} />
+          {badge?.count && <span className="dock-badge num">{badge.count}</span>}
+          {badge && !badge.count && <img className="dock-badge" src={iconUrl(badge.icon)} alt="" draggable={false} />}
         </button>
         <span className="dock-mark" data-mark={running && (running.active !== null ? 'active' : 'open')} />
       </div>

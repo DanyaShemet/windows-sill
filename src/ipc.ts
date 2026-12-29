@@ -90,6 +90,12 @@ export interface App {
   recent: number
 }
 
+/** Позначка сповіщень, яку програма поставила на свою іконку. `count`: число з її опису. */
+export interface Badge {
+  icon: string
+  count: string | null
+}
+
 export interface TrayItem {
   id: string
   app: string
@@ -174,6 +180,8 @@ export const ipc = {
   closeWindow: (id: number) => invoke<void>('close_window', { id }),
   setThumbnails: (slots: Slot[]) => invoke<void>('set_thumbnails', { slots }),
   trayItems: () => invoke<TrayItem[]>('tray_items'),
+  /** За `AppWindow.id`. */
+  badges: () => invoke<Record<number, Badge>>('badges'),
   pressTray: (id: string, press: Press) => invoke<void>('press_tray', { id, press }),
   system: () => invoke<System>('system_state'),
   nextLanguage: () => invoke<void>('next_language'),

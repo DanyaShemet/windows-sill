@@ -92,14 +92,14 @@
   overflow: visible;
 }
 
-.dock-app img {
+.dock-app > :first-child {
   flex: none;
   transform-origin: bottom;
   transition: transform 0.2s var(--ease-out);
 }
 
 /* Не розмір: від нього змінюється ширина дока, і Windows перекроює вікно щокадру. */
-.dock-item[data-moving='false']:hover .dock-app img {
+.dock-item[data-moving='false']:hover .dock-app > :first-child {
   transform: scale(1.23);
 }
 
@@ -108,6 +108,32 @@
   line-height: 34px;
   border-radius: 10px;
   background: var(--fill);
+}
+
+.dock-app .dock-badge {
+  position: absolute;
+  top: 3px;
+  right: 0;
+  height: 16px;
+  transition: transform 0.2s var(--ease-out);
+}
+
+/* Іконка росте вгору й убік, позначка лишається на її куті. */
+.dock-item[data-moving='false']:hover .dock-badge {
+  transform: translate(2px, -2px);
+}
+
+span.dock-badge {
+  min-width: 16px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #d92d33;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
 }
 
 .dock-mark {

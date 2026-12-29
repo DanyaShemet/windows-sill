@@ -2,6 +2,7 @@
 //! і пересилає їх далі, тому рідний трей лишається повним. Окремий потік.
 
 use crate::{
+    badges::{self, Badges},
     icons,
     tasks::take_foreground_right,
     util::{log, process_path, window},
@@ -82,9 +83,12 @@ pub struct Tray {
 }
 
 impl Tray {
-    pub fn start(listener: impl Fn(Vec<TrayItem>) + Send + 'static) -> Result<Self> {
+    pub fn start(listener: impl Fn(Vec<TrayItem>) + Send + 'static, on_badges: impl Fn(Badges) + Send + 'static) -> Result<Self> {
         let (send, receive) = mpsc::channel();
-        let thread = thread::spawn(move || run(Box::new(listener), send));
+        let thread = thread::spawn(move || {
+            badges::listen(Box::new(on_badges));
+            run(Box::new(listener), send)
+        });
         let main = receive.recv().map_err(|_| Error::from(E_FAIL))??;
         Ok(Self { main, thread: Some(thread) })
     }
@@ -156,12 +160,14 @@ fn join() -> Result<()> {
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         to_front(h);
         with(|c| c.catcher = Some(h));
+        badges::join(h);
         // Програми у відповідь додають свої іконки наново: інакше ми не знали б про вже наявні.
         SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0))
     }
 }
 
 fn leave() {
+    badges::leave();
     if let Some(Some(h)) = with(|c| c.catcher.take()) {
         unsafe {
             let _ = DestroyWindow(h);
@@ -183,6 +189,7 @@ fn watch() {
         (Some(_), Some(h)) if unsafe { FindWindowW(TRAY_CLASS, None) }.ok() != Some(h) => to_front(h),
         _ => {}
     }
+    badges::sweep();
     // Програма, що впала, іконку за собою не прибирає.
     let mut items = ITEMS.lock().unwrap();
     let before = items.len();
