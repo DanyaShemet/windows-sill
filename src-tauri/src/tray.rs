@@ -25,6 +25,10 @@ use windows::{
 const TRAY_CLASS: PCWSTR = w!("Shell_TrayWnd");
 const TIMER_WATCH: usize = 1;
 const TIMER_JOIN: usize = 2;
+const TIMER_ANNOUNCE: usize = 3;
+const WATCH: u32 = 250;
+/// Одразу після нашої появи Explorer ненадовго стає попереду, і відповіді програм пройшли б повз нас.
+const SETTLE: u32 = 3 * WATCH;
 /// Новий Explorer має спершу спокійно запуститися: поки поруч є чуже вікно трея, він поводиться інакше.
 const EXPLORER_START: u32 = 6000;
 
@@ -69,6 +73,8 @@ struct Context {
     sent: Vec<TrayItem>,
     /// Поява нашого вікна вже запланована.
     joining: bool,
+    /// Програм уже попросили додати іконки наново.
+    announced: bool,
 }
 
 thread_local!(static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) });
@@ -115,9 +121,9 @@ fn run(listener: Box<dyn Fn(Vec<TrayItem>)>, ready: mpsc::Sender<Result<isize>>)
                 return;
             }
         };
-        CONTEXT.set(Some(Context { main, catcher: None, listener, sent: Vec::new(), joining: true }));
+        CONTEXT.set(Some(Context { main, catcher: None, listener, sent: Vec::new(), joining: true, announced: false }));
         let _ = ready.send(Ok(main.0 as isize));
-        SetTimer(Some(main), TIMER_WATCH, 250, None);
+        SetTimer(Some(main), TIMER_WATCH, WATCH, None);
         SetTimer(Some(main), TIMER_JOIN, 1, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -159,10 +165,26 @@ fn join() -> Result<()> {
         // Інакше програми з вищими правами не змогли б надіслати нам WM_COPYDATA.
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         to_front(h);
-        with(|c| c.catcher = Some(h));
+        with(|c| {
+            c.catcher = Some(h);
+            c.announced = false;
+            SetTimer(Some(c.main), TIMER_ANNOUNCE, SETTLE, None);
+        });
         badges::join(h);
-        // Програми у відповідь додають свої іконки наново: інакше ми не знали б про вже наявні.
-        SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0))
+        Ok(())
+    }
+}
+
+/// Програми у відповідь додають свої іконки наново: інакше ми не знали б про вже наявні.
+fn announce() {
+    let ready = with(|c| {
+        c.announced = c.catcher.is_some();
+        c.announced
+    });
+    if ready == Some(true) {
+        unsafe {
+            let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        }
     }
 }
 
@@ -186,7 +208,12 @@ fn watch() {
             with(|c| c.joining = true);
             unsafe { SetTimer(Some(main), TIMER_JOIN, EXPLORER_START, None) };
         }
-        (Some(_), Some(h)) if unsafe { FindWindowW(TRAY_CLASS, None) }.ok() != Some(h) => to_front(h),
+        (Some(_), Some(h)) if unsafe { FindWindowW(TRAY_CLASS, None) }.ok() != Some(h) => {
+            to_front(h);
+            if with(|c| !c.announced) == Some(true) {
+                unsafe { SetTimer(Some(main), TIMER_ANNOUNCE, SETTLE, None) };
+            }
+        }
         _ => {}
     }
     badges::sweep();
@@ -205,6 +232,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
     unsafe {
         match msg {
             WM_TIMER if wp.0 == TIMER_WATCH => watch(),
+            WM_TIMER if wp.0 == TIMER_ANNOUNCE => {
+                let _ = KillTimer(Some(h), wp.0);
+                announce();
+            }
             WM_TIMER => {
                 let _ = KillTimer(Some(h), wp.0);
                 with(|c| c.joining = false);
