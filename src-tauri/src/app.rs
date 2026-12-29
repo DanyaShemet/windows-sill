@@ -138,6 +138,14 @@ fn show_bar(w: &WebviewWindow, visible: bool) {
     }
 }
 
+/// Вікна, показані через `show_bar`, tao вважає прихованими, і його `set_focus` на них не діє.
+fn focus_overlay(w: &WebviewWindow) {
+    tasks::take_foreground_right();
+    if let Some(h) = hwnd(w) {
+        let _ = unsafe { SetForegroundWindow(h) };
+    }
+}
+
 /// Вікно без рамки поверх інших. Наявне повертає як є.
 fn overlay(app: &AppHandle, label: &str, focusable: bool) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window(label) {
@@ -342,8 +350,7 @@ fn focus_bar(app: &AppHandle) {
     let label = format!("bar-{index}");
     let Some(w) = app.get_webview_window(&label) else { return };
     *shell.before_bar.lock().unwrap() = Some(unsafe { GetForegroundWindow() }.0 as isize);
-    tasks::take_foreground_right();
-    let _ = w.set_focus();
+    focus_overlay(&w);
     let _ = app.emit_to(&label, "bar-focus", ());
 }
 
@@ -563,8 +570,7 @@ async fn edit_desktop(app: AppHandle, on: bool) {
         }
     }
     if on {
-        tasks::take_foreground_right();
-        let _ = w.set_focus();
+        focus_overlay(&w);
     }
 }
 
