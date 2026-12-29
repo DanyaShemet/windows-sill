@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { App, Entry } from '../ipc'
-import { dropIndex, formatUsed, isOpen, moveItem, moveToGroup, searchApps } from './launcher'
+import { byLetter, dropIndex, formatUsed, isOpen, moveItem, moveToGroup, searchApps } from './launcher'
 
 const entry = (name: string, target = ''): Entry => ({ id: name, name, icon: null, target })
 const app = (id: string): App => ({ id, name: id, icon: null, windows: [], active: null, recent: 0 })
@@ -56,4 +56,15 @@ test('time of use reads naturally', () => {
   expect(at(2026, 11, 27, 23, 59)).toBe('Yesterday')
   expect(at(2026, 11, 26, 9, 0)).toBe('Saturday')
   expect(at(2026, 10, 3, 9, 0)).toBe('3 Nov')
+})
+
+test('apps are listed by letter, the rest goes first', () => {
+  const app = (name: string) => ({ id: name, name, icon: null, target: '' })
+  const list = byLetter(['zoom', '7-Zip', 'Ярлик', 'Zebra', 'Їжак'].map(app))
+  expect(list.map((g) => [g.letter, g.apps.map((a) => a.name)])).toEqual([
+    ['#', ['7-Zip']],
+    ['Z', ['Zebra', 'zoom']],
+    ['Ї', ['Їжак']],
+    ['Я', ['Ярлик']],
+  ])
 })

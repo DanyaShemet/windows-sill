@@ -75,7 +75,8 @@
   text-align: left;
 }
 
-.start-result[data-selected='true'] {
+.start-result[data-selected='true'],
+.start-file[data-selected='true'] {
   background: var(--fill);
 }
 
@@ -98,11 +99,9 @@
   box-sizing: border-box;
   padding-right: 8px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .start-heading {
@@ -135,22 +134,127 @@ h2 > .start-heading {
 }
 
 .start-tile {
-  height: 84px;
-  padding: 0 4px;
+  min-height: 100px;
+  padding: 10px 4px 8px;
   border-radius: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 16px;
 }
 
 .start-tile span:last-child {
   max-width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.start-tile img {
+  transition: transform 0.2s var(--ease-out);
+}
+
+.start-tile:hover img {
+  transform: scale(1.08);
+}
+
+.start-switch {
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-weight: 500;
+  background: var(--fill);
+}
+
+/* Лежить унизу, навіть коли груп мало. */
+.start-switch-all {
+  position: sticky;
+  bottom: 0;
+  margin: auto 0 0 8px;
+  padding: 0 10px 0 14px;
+  align-self: flex-start;
+  background: color-mix(in srgb, var(--solid) 88%, var(--ink));
+}
+
+.start-switch-all .icon {
+  transform: scaleX(-1);
+}
+
+.start-all {
+  flex: 1;
+  min-height: 0;
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.start-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.start-top .start-heading {
+  margin: 0;
+}
+
+.start-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.start-letter {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: 4px 0;
+}
+
+.start-letter + .start-letter {
+  border-top: 1px solid var(--line);
+}
+
+.start-letter h3 {
+  margin: 0;
+  line-height: 44px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.start-letter > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.start-row {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.start-row span:last-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.start-row .app-letter {
+  text-align: center;
 }
 
 .start-recent {
@@ -238,22 +342,6 @@ h2 > .start-heading {
   height: 24px;
   margin: 0 8px;
   background: var(--line);
-}
-
-.start-ask {
-  margin-right: 10px;
-}
-
-.start-answer {
-  height: 44px;
-  padding: 0 18px;
-  border-radius: 14px;
-  font-weight: 600;
-}
-
-.start-confirm {
-  background: var(--accent);
-  color: var(--on);
 }
 
 .start-menu {

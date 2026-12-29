@@ -79,8 +79,6 @@
   background: var(--pane);
   padding: 26px 32px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--fill) transparent;
 }
 
 .settings-main h1 {

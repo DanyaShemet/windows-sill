@@ -45,6 +45,40 @@
   transform: translateY(-3px);
 }
 
+/* Квадрати розходяться під курсором і повертаються на чверть, коли меню відкрите. */
+.dock-start .icon {
+  overflow: visible;
+  transition: transform 0.36s var(--ease-out);
+}
+
+.dock-start rect {
+  transition: transform 0.22s var(--ease-out);
+}
+
+.dock-start:hover rect:nth-child(1) {
+  transform: translate(-1px, -1px);
+}
+
+.dock-start:hover rect:nth-child(2) {
+  transform: translate(1px, -1px);
+}
+
+.dock-start:hover rect:nth-child(3) {
+  transform: translate(-1px, 1px);
+}
+
+.dock-start:hover rect:nth-child(4) {
+  transform: translate(1px, 1px);
+}
+
+.dock-start:active {
+  transform: scale(0.92);
+}
+
+.dock-start[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
 .dock-line {
   width: 1px;
   height: 22px;

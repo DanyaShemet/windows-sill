@@ -54,6 +54,15 @@ export function searchApps(apps: Entry[], query: string): Entry[] {
     .map((r) => r.app)
 }
 
+const names = new Intl.Collator(['en', 'uk'], { sensitivity: 'base', numeric: true })
+
+/** Програми за першою літерою. Усе, що починається не з літери, йде першим під «#». */
+export function byLetter(apps: Entry[]): { letter: string; apps: Entry[] }[] {
+  const letterOf = (name: string) => (/^\p{L}/u.test(name) ? name.charAt(0).toUpperCase() : '#')
+  const groups = Map.groupBy([...apps].sort((a, b) => names.compare(a.name, b.name)), (a) => letterOf(a.name))
+  return [...groups].map(([letter, list]) => ({ letter, apps: list })).sort((a, b) => Number(b.letter === '#') - Number(a.letter === '#') || names.compare(a.letter, b.letter))
+}
+
 /** Програма живе щонайбільше в одній групі, порожні групи зникають. `to` поза списком прибирає її звідусіль. */
 export function moveToGroup(groups: Group[], id: string, to: number): Group[] {
   return groups

@@ -1,12 +1,12 @@
-import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../components/Icon'
 import { Menu, type MenuItem } from '../components/Menu'
-import { type Entry, ipc, type PowerAction, type Settings } from '../ipc'
+import { type Entry, ipc, type RecentFile, type PowerAction, type Settings } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
 import { AppIcon } from './bar/Apps'
-import { formatUsed, MAX_DOCK, moveToGroup, pick, searchApps } from './launcher'
+import { byLetter, formatUsed, MAX_DOCK, moveToGroup, pick, searchApps } from './launcher'
 import './Start.css'
 
 const RESULTS = 6
@@ -62,7 +62,7 @@ function Tiles({ apps, onMenu }: { apps: Entry[]; onMenu: (e: MouseEvent, app: E
   return (
     <div className="start-tiles">
       {apps.map((app) => (
-        <button key={app.id} type="button" className="start-tile hover" title={app.name} onClick={() => launch(app)} onContextMenu={(e) => onMenu(e, app)}>
+        <button key={app.id} type="button" className="start-tile hover" data-nav title={app.name} onClick={() => launch(app)} onContextMenu={(e) => onMenu(e, app)}>
           <AppIcon app={app} size={44} />
           <span>{app.name}</span>
         </button>
@@ -71,10 +71,50 @@ function Tiles({ apps, onMenu }: { apps: Entry[]; onMenu: (e: MouseEvent, app: E
   )
 }
 
-function Footer({ user }: { user: string }) {
-  const [asking, setAsking] = useState<PowerAction | null>(null)
-  const button = (icon: IconName, label: string, run: () => void) => (
-    <button type="button" className="start-round hover" aria-label={label} title={label} onClick={run}>
+function openFile(file: RecentFile) {
+  void ipc.openFile(file.path)
+  close()
+}
+
+function RecentButton({ file, now, selected }: { file: RecentFile; now: Date; selected?: boolean }) {
+  return (
+    <button type="button" className="start-file hover" data-nav data-selected={selected} title={file.path} onClick={() => openFile(file)}>
+      <AppIcon app={file} size={32} />
+      <span className="start-file-text">
+        <span>{file.name}</span>
+        <span>{formatUsed(file.used, now)}</span>
+      </span>
+    </button>
+  )
+}
+
+/** Стрілки переходять до найближчої кнопки в тому напрямку. */
+function step(e: KeyboardEvent<HTMLElement>) {
+  const from = e.target as HTMLElement
+  const direction: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+  const [x, y] = direction[e.key] ?? [0, 0]
+  if ((!x && !y) || !('nav' in from.dataset)) return
+  e.preventDefault()
+  const a = from.getBoundingClientRect()
+  let best: HTMLElement | null = null
+  let shortest = Infinity
+  for (const el of e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')) {
+    const b = el.getBoundingClientRect()
+    const [dx, dy] = [b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2]
+    const [along, across] = x ? [dx * x, Math.abs(dy)] : [dy * y, Math.abs(dx)]
+    const distance = along + across * 3
+    if (el !== from && along > 4 && distance < shortest) {
+      best = el
+      shortest = distance
+    }
+  }
+  best?.focus()
+  best?.scrollIntoView({ block: 'nearest' })
+}
+
+function Footer({ user, onPower }: { user: string; onPower: (e: MouseEvent) => void }) {
+  const button = (icon: IconName, label: string, run: (e: MouseEvent) => void) => (
+    <button type="button" className="start-round hover" data-nav aria-label={label} title={label} onClick={run}>
       <Icon name={icon} />
     </button>
   )
@@ -82,38 +122,17 @@ function Footer({ user }: { user: string }) {
     void ipc.openWindowsSettings(page)
     close()
   }
-  const power = (action: PowerAction) => () => {
-    close()
-    void ipc.power(action)
-  }
   return (
     <footer className="start-footer">
       <div className="start-user">
         <span aria-hidden="true">{user.slice(0, 1).toUpperCase()}</span>
         {user}
       </div>
-      {asking ? (
-        <>
-          <span className="start-ask">{asking === 'restart' ? t.start.askRestart : t.start.askShutdown}</span>
-          <button type="button" className="start-answer hover" autoFocus onClick={() => setAsking(null)}>
-            {t.start.cancel}
-          </button>
-          <button type="button" className="start-answer start-confirm" onClick={power(asking)}>
-            {asking === 'restart' ? t.start.restart : t.start.shutdown}
-          </button>
-        </>
-      ) : (
-        <>
-          {button('display', t.start.display, settings('display'))}
-          {button('sound', t.start.sound, settings('sound'))}
-          {button('settings', t.start.settings, settings('all'))}
-          <span className="start-line" />
-          {button('lock', t.start.lock, power('lock'))}
-          {button('moon', t.start.sleep, power('sleep'))}
-          {button('restart', t.start.restart, () => setAsking('restart'))}
-          {button('power', t.start.shutdown, () => setAsking('shutdown'))}
-        </>
-      )}
+      {button('display', t.start.display, settings('display'))}
+      {button('sound', t.start.sound, settings('sound'))}
+      {button('settings', t.start.settings, settings('all'))}
+      <span className="start-line" />
+      {button('power', t.start.power, onPower)}
     </footer>
   )
 }
@@ -123,6 +142,7 @@ export function Start({ settings }: { settings: Settings }) {
   const open = useBackendValue(closed, 'start-open') ?? false
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
+  const [all, setAll] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const pane = useRef<HTMLElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -133,6 +153,7 @@ export function Start({ settings }: { settings: Settings }) {
     if (!open) return
     setQuery('')
     setSelected(0)
+    setAll(false)
     setMenu(null)
     input.current?.focus()
   }, [open])
@@ -171,8 +192,25 @@ export function Start({ settings }: { settings: Settings }) {
     setMenu({ x: e.clientX, y: e.clientY, items })
   }
 
+  const showPower = (e: MouseEvent) => {
+    const item = (label: string, action: PowerAction): MenuItem => ({
+      label,
+      run: () => {
+        close()
+        void ipc.power(action)
+      },
+    })
+    const { right, top } = e.currentTarget.getBoundingClientRect()
+    const items = [item(t.start.lock, 'lock'), item(t.start.sleep, 'sleep'), item(t.start.restart, 'restart'), item(t.start.shutdown, 'shutdown')]
+    // Меню завширшки 190 px стає над кнопкою, правим краєм до неї.
+    setMenu({ x: right - 190, y: top - 164, items })
+  }
+
   const searching = query.trim() !== ''
-  const results = searching ? searchApps(apps, query).slice(0, RESULTS) : []
+  const q = query.trim().toLowerCase()
+  const files = searching ? (catalog?.recent ?? []).filter((f) => f.name.toLowerCase().includes(q)).slice(0, 2) : []
+  const found = searching ? searchApps(apps, query).slice(0, RESULTS - files.length) : []
+  const count = found.length + files.length
   const now = new Date()
   return (
     <section
@@ -186,8 +224,10 @@ export function Start({ settings }: { settings: Settings }) {
         if (menu && !menuBox.current?.contains(e.target as Node)) setMenu(null)
       }}
       onKeyDown={(e) => {
+        if (!menu) step(e)
         if (e.key !== 'Escape') return
         if (menu) setMenu(null)
+        else if (all && !searching) setAll(false)
         else close()
       }}
     >
@@ -204,26 +244,61 @@ export function Start({ settings }: { settings: Settings }) {
             setSelected(0)
           }}
           onKeyDown={(e) => {
-            const chosen = results[selected]
-            if (!chosen) return
-            const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-            if (step) {
+            if (!searching && e.key === 'ArrowDown') {
               e.preventDefault()
-              setSelected((selected + step + results.length) % results.length)
+              pane.current!.querySelector<HTMLElement>('[data-nav]')?.focus()
             }
-            if (e.key === 'Enter') launch(chosen)
+            if (!count) return
+            const move = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+            if (move) {
+              e.preventDefault()
+              setSelected((selected + move + count) % count)
+            }
+            if (e.key !== 'Enter') return
+            const app = found[selected]
+            if (app) launch(app)
+            else openFile(files[selected - found.length]!)
           }}
         />
       </label>
       {searching ? (
         <div className="start-results">
-          {results.map((app, i) => (
+          {found.map((app, i) => (
             <button key={app.id} type="button" className="start-result hover" data-selected={i === selected} onClick={() => launch(app)} onContextMenu={(e) => showMenu(e, app)}>
               <AppIcon app={app} size={38} />
               {app.name}
             </button>
           ))}
-          {!results.length && <p className="start-empty">{t.start.nothing}</p>}
+          {files.length > 0 && <h2 className="start-heading">{t.start.recent}</h2>}
+          {files.map((f, i) => (
+            <RecentButton key={f.path} file={f} now={now} selected={found.length + i === selected} />
+          ))}
+          {!count && <p className="start-empty">{t.start.nothing}</p>}
+        </div>
+      ) : all ? (
+        <div className="start-all">
+          <div className="start-top">
+            <button type="button" className="start-switch hover" data-nav onClick={() => setAll(false)}>
+              <Icon name="chevron" size={16} />
+              {t.start.back}
+            </button>
+            <h2 className="start-heading">{t.start.allApps}</h2>
+          </div>
+          <div className="start-list">
+            {byLetter(apps).map((g) => (
+              <div key={g.letter} className="start-letter">
+                <h3>{g.letter}</h3>
+                <div>
+                  {g.apps.map((app) => (
+                    <button key={app.id} type="button" className="start-row hover" data-nav title={app.name} onClick={() => launch(app)} onContextMenu={(e) => showMenu(e, app)}>
+                      <AppIcon app={app} size={28} />
+                      <span>{app.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="start-body">
@@ -234,36 +309,22 @@ export function Start({ settings }: { settings: Settings }) {
                 <Tiles apps={pick(apps, g.apps)} onMenu={showMenu} />
               </div>
             ))}
-            <div>
-              <h2 className="start-heading">{t.start.allApps}</h2>
-              <Tiles apps={apps} onMenu={showMenu} />
-            </div>
+            {!groups.length && <p className="start-empty">{t.start.noGroups}</p>}
+            <button type="button" className="start-switch start-switch-all hover" data-nav onClick={() => setAll(true)}>
+              {t.start.allApps}
+              <Icon name="chevron" size={16} />
+            </button>
           </div>
           <div className="start-recent">
             <h2 className="start-heading">{t.start.recent}</h2>
-            {catalog?.recent.map((file) => (
-              <button
-                key={file.path}
-                type="button"
-                className="start-file hover"
-                title={file.path}
-                onClick={() => {
-                  void ipc.openFile(file.path)
-                  close()
-                }}
-              >
-                <AppIcon app={file} size={32} />
-                <span className="start-file-text">
-                  <span>{file.name}</span>
-                  <span>{formatUsed(file.used, now)}</span>
-                </span>
-              </button>
+            {catalog?.recent.map((f) => (
+              <RecentButton key={f.path} file={f} now={now} />
             ))}
             {catalog && !catalog.recent.length && <p className="start-empty">{t.start.noRecent}</p>}
           </div>
         </div>
       )}
-      <Footer key={String(open)} user={catalog?.user ?? ''} />
+      <Footer user={catalog?.user ?? ''} onPower={showPower} />
       {menu && (
         <div ref={menuBox} className="start-menu">
           <Menu items={menu.items} onDone={() => setMenu(null)} />
