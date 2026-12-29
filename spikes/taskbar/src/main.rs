@@ -153,10 +153,10 @@ fn watchdog(seconds: Option<u64>) -> Result<()> {
         cmd.arg(s.to_string());
     }
     unsafe {
-        RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_F12.0 as u32)?;
+        RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_Q.0))?;
     }
     let mut child = cmd.spawn().expect("spawn shell");
-    println!("watchdog={} shell={} emergency=Ctrl+Alt+Shift+F12", std::process::id(), child.id());
+    println!("watchdog={} shell={} emergency=Ctrl+Alt+Shift+Q", std::process::id(), child.id());
     use std::os::windows::io::AsRawHandle;
     let handle = HANDLE(child.as_raw_handle());
     unsafe {

@@ -69,7 +69,7 @@ pub fn attach(shell: u32) {
 
 fn watch(shell: HANDLE) {
     unsafe {
-        if RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_F12.0 as u32).is_err() {
+        if RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_Q.0)).is_err() {
             log("emergency hotkey is taken by another app");
         }
         let stop = CreateEventW(None, false, false, QUIT).ok();

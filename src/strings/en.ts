@@ -221,7 +221,7 @@ export const en = {
     updateReady: (version: string) => `Version ${version} is ready. Sill installs it while you are away`,
     updateNow: 'Update now',
     restore: 'Restore Windows',
-    restoreHint: 'Press Ctrl+Alt+Shift+B to reach the top bar from the keyboard. Restore Windows closes Sill and brings back the usual desktop. If something gets stuck, press Ctrl+Alt+Shift+F12.',
+    restoreHint: 'Press Ctrl+Alt+Shift+B to reach the top bar from the keyboard. Restore Windows closes Sill and brings back the usual desktop. If something gets stuck, press Ctrl+Alt+Shift+Q.',
     saveFailed: 'Sill could not save this change. Try again.',
   },
   themes: {

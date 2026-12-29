@@ -14,7 +14,7 @@
 
 ```
 cargo build
-target/debug/spike-taskbar run [секунди]    # restore, status, test-win; аварійно Ctrl+Alt+Shift+F12
+target/debug/spike-taskbar run [секунди]    # restore, status, test-win; аварійно Ctrl+Alt+Shift+Q
 target/debug/spike-appbar run [секунди]     # panel, test, fullscreen, monitors, scales, restore, status
 target/debug/spike-tray own [секунди]       # mouse <exe> left|right, click <exe> left|right, uia
 target/debug/spike-glass composition --pattern --phys X Y --seconds N
