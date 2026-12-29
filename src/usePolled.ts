@@ -17,6 +17,8 @@ export function usePolled<T>(load: () => Promise<T>, every: number, on: boolean)
     return () => {
       live = false
       clearTimeout(timer)
+      // Інший запит має інші цифри, старі під його назвою збрехали б.
+      setValue(null)
     }
   }, [load, every, on])
   return value

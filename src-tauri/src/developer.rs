@@ -1,7 +1,8 @@
-//! «Developer tools» монітора ресурсів: докладна пам'ять Windows, WSL і сесії Claude Code.
+//! Докладна пам'ять Windows для монітора ресурсів, а для «Developer tools» ще WSL і сесії Claude Code.
 //! Нічого не вимірює саме: лише відповідає вікну чи віджету, доки їх видно.
 
 use crate::{
+    gpu,
     linux::{self, Memory},
     processes::{self, Process},
     sessions::{self, Proc, Session},
@@ -21,7 +22,7 @@ use windows::{
     Wdk::System::{SystemInformation::*, Threading::*},
     Win32::{
         Foundation::*,
-        System::{Performance::*, ProcessStatus::*, Threading::*},
+        System::{ProcessStatus::*, Threading::*},
         UI::{Shell::CommandLineToArgvW, WindowsAndMessaging::*},
     },
     core::*,
@@ -43,6 +44,7 @@ pub struct Detail {
     page_file: Option<PageFile>,
     /// Найзавантаженіший вузол відеокарти, відсоток.
     gpu: Option<f64>,
+    video: Option<gpu::Memory>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -64,7 +66,8 @@ pub fn detail() -> Option<Detail> {
         committed: bytes(p.CommitTotal),
         commit_limit: bytes(p.CommitLimit),
         page_file: page_file(p.PageSize as u64),
-        gpu: gpu(),
+        gpu: gpu::load(),
+        video: gpu::memory(),
     })
 }
 
@@ -99,51 +102,6 @@ fn page_file(page: u64) -> Option<PageFile> {
         offset += raw.next as usize;
     }
     Some(out)
-}
-
-/// Лічильники, з яких бере дані й диспетчер завдань. Перший виклик лише починає відлік.
-fn gpu() -> Option<f64> {
-    static COUNTER: Mutex<Option<(isize, isize)>> = Mutex::new(None);
-    let mut open = COUNTER.lock().unwrap();
-    unsafe {
-        let (query, counter) = match *open {
-            Some((q, c)) => (PDH_HQUERY(q as *mut _), PDH_HCOUNTER(c as *mut _)),
-            None => {
-                let (mut q, mut c) = (PDH_HQUERY::default(), PDH_HCOUNTER::default());
-                if PdhOpenQueryW(None, 0, &mut q) != 0 {
-                    return None;
-                }
-                if PdhAddEnglishCounterW(q, w!("\\GPU Engine(*)\\Utilization Percentage"), 0, &mut c) != 0 {
-                    PdhCloseQuery(q);
-                    return None;
-                }
-                *open = Some((q.0 as isize, c.0 as isize));
-                (q, c)
-            }
-        };
-        if PdhCollectQueryData(query) != 0 {
-            return None;
-        }
-        let (mut size, mut count) = (0, 0);
-        PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None);
-        if size == 0 {
-            return None;
-        }
-        let mut buf = vec![0u64; size as usize / 8 + 1];
-        let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-        if PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items)) != 0 {
-            return None;
-        }
-        let mut engines: HashMap<String, f64> = HashMap::new();
-        for item in std::slice::from_raw_parts(items, count as usize) {
-            // pid_12_luid_…_eng_0_engtype_3D: один вузол ділять кілька програм.
-            let name = item.szName.to_string().unwrap_or_default();
-            if let Some(at) = name.find("luid") {
-                *engines.entry(name[at..].into()).or_default() += item.FmtValue.Anonymous.doubleValue;
-            }
-        }
-        engines.into_values().reduce(f64::max).map(|v| v.min(100.0))
-    }
 }
 
 // ---------- WSL ----------

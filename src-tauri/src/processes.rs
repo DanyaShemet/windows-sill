@@ -1,6 +1,7 @@
 //! Що саме навантажує комп'ютер: процесор і пам'ять за програмами. Читається на вимогу, доки список видно.
 
 use crate::{
+    gpu,
     tasks,
     util::{log, process_path},
 };
@@ -30,6 +31,7 @@ type Known = HashMap<String, (String, Option<String>)>;
 pub enum Order {
     Cpu,
     Memory,
+    Video,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -39,7 +41,7 @@ pub struct Usage {
     icon: Option<String>,
     /// Відсоток від усіх ядер.
     cpu: f64,
-    /// Байти, які програма ні з ким не ділить: те саме показує диспетчер завдань.
+    /// Байти, які програма ні з ким не ділить: те саме показує диспетчер завдань. Для `Video` відеопам'ять.
     memory: u64,
 }
 
@@ -48,6 +50,7 @@ pub struct Top {
     apps: Vec<Usage>,
     /// Пам'ять програм, що не потрапили до списку.
     others: u64,
+    video: Option<gpu::Memory>,
 }
 
 /// Початок SYSTEM_PROCESS_INFORMATION. В офіційному описі ці поля сховані за Reserved.
@@ -169,7 +172,13 @@ pub fn top(order: Order) -> Top {
             s
         }
     };
-    let Some(now) = sample() else { return Top::default() };
+    let Some(mut now) = sample() else { return Top::default() };
+    if order == Order::Video {
+        let video = gpu::by_process();
+        for p in &mut now.list {
+            p.memory = video.get(&p.pid).copied().unwrap_or(0);
+        }
+    }
     let cores = thread::available_parallelism().map_or(1, |n| n.get());
     let files: HashMap<u32, String> = now.list.iter().map(|p| (p.pid, file(p))).collect();
     let mut apps = group(&before.list, &now.list, now.at - before.at, cores, |p| files[&p.pid].clone());
@@ -177,8 +186,11 @@ pub fn top(order: Order) -> Top {
     drop(last);
     apps.sort_by(|a, b| match order {
         Order::Cpu => b.1.total_cmp(&a.1),
-        Order::Memory => b.2.cmp(&a.2),
+        Order::Memory | Order::Video => b.2.cmp(&a.2),
     });
+    if order == Order::Video {
+        apps.retain(|a| a.2 > 0);
+    }
     let others = apps.iter().skip(SHOWN).map(|a| a.2).sum();
     apps.truncate(SHOWN);
 
@@ -194,7 +206,7 @@ pub fn top(order: Order) -> Top {
             Usage { id, name, icon, cpu, memory }
         })
         .collect();
-    Top { apps, others }
+    Top { apps, others, video: if order == Order::Video { gpu::memory() } else { None } }
 }
 
 #[cfg(test)]

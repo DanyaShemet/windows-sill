@@ -182,9 +182,9 @@ export interface Load {
   memory: { used: number; total: number } | null
 }
 
-export type UsageOrder = 'cpu' | 'memory'
+export type UsageOrder = 'cpu' | 'memory' | 'video'
 
-/** Програма разом з усіма своїми процесами. `cpu`: відсоток від усіх ядер, `memory`: байти. */
+/** Програма разом з усіма своїми процесами. `cpu`: відсоток від усіх ядер, `memory`: байти, для `video` відеопам'ять. */
 export interface Usage {
   id: string
   name: string
@@ -197,9 +197,17 @@ export interface Usage {
 export interface TopUsage {
   apps: Usage[]
   others: number
+  video: VideoMemory | null
 }
 
-export type MonitorView = UsageOrder | 'overview'
+/** Байти. `own`: пам'ять самої відеокарти, а не частина RAM. */
+export interface VideoMemory {
+  used: number
+  total: number
+  own: boolean
+}
+
+export type MonitorView = 'cpu' | 'memory' | 'overview'
 
 /** Байти, `gpu` у відсотках. */
 export interface SystemDetail {
@@ -211,6 +219,7 @@ export interface SystemDetail {
   commit_limit: number
   page_file: { used: number; total: number } | null
   gpu: number | null
+  video: VideoMemory | null
 }
 
 export interface Wsl {

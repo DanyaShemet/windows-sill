@@ -7,7 +7,8 @@
 | `src-tauri/src/guard.rs` | сторожовий процес, аварійна комбінація, повторний запуск |
 | `src-tauri/src/autostart.rs` | запуск разом із Windows через розділ `Run` користувача |
 | `src-tauri/src/processes.rs` | процесор і пам'ять за програмами для монітора ресурсів |
-| `src-tauri/src/developer.rs` | «Developer tools»: докладна пам'ять Windows, WSL, Orca |
+| `src-tauri/src/gpu.rs` | навантаження відеокарти й відеопам'ять |
+| `src-tauri/src/developer.rs` | докладна пам'ять Windows, а для «Developer tools» WSL і Orca |
 | `src-tauri/src/linux.rs` | читання процесів і пам'яті всередині WSL |
 | `src-tauri/src/sessions.rs` | сесії Claude Code і MCP-сервери за деревом процесів |
 | `src-tauri/src/update.rs` | пошук, завантаження й установка нових версій |

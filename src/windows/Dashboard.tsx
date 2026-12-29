@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../components/Icon'
 import { Range } from '../components/Range'
-import { ipc, type Quick, type QuickToggle, type Settings, type UsageOrder } from '../ipc'
+import { ipc, type MonitorView, type Quick, type QuickToggle, type Settings } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
@@ -112,7 +112,7 @@ export function Dashboard({ settings }: { settings: Settings }) {
   }
   const dark = settings.appearance === 'dark' || (settings.appearance === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   const d = t.dashboard
-  const meter = (view: UsageOrder) => ({
+  const meter = (view: MonitorView) => ({
     type: 'button' as const,
     className: 'meter',
     disabled: !settings.monitor,

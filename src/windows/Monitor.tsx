@@ -31,7 +31,8 @@ export function Monitor({ settings }: { settings: Settings }) {
   const [chosen, setTab] = useState<Tab>('overview')
   const visible = useVisible()
   const load = useLoad(visible)
-  const tab = settings.developer ? chosen : 'apps'
+  const tabs = settings.developer ? TABS : TABS.filter((o) => o.value === 'overview' || o.value === 'apps')
+  const tab = tabs.some((o) => o.value === chosen) ? chosen : 'overview'
   const detail = usePolled(ipc.systemDetail, DETAIL_EVERY, visible && (tab === 'overview' || tab === 'wsl'))
   const developer = usePolled(ipc.developer, DEVELOPER_EVERY, visible && (tab === 'wsl' || tab === 'agents'))
   useGlass(settings.blur)
@@ -59,7 +60,7 @@ export function Monitor({ settings }: { settings: Settings }) {
           <Icon name="close" size={18} />
         </button>
       </header>
-      {settings.developer && <Segmented label={m.title} value={tab} options={TABS} onChange={setTab} />}
+      <Segmented label={m.title} value={tab} options={tabs} onChange={setTab} />
       {tab === 'overview' && <Overview detail={detail} load={load} />}
       {tab === 'wsl' && developer && <Wsl wsl={developer.wsl} detail={detail} />}
       {tab === 'agents' && developer && <Agents state={developer} />}

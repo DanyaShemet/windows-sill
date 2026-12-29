@@ -64,6 +64,7 @@ export function Overview({ detail, load }: { detail: SystemDetail | null; load: 
         <Fact name={m.compressed} hint={m.compressedHint}>{detail.compressed === null ? m.unknown : size(detail.compressed)}</Fact>
         <Fact name={m.pageFile} hint={m.pageFileHint}>{detail.page_file ? m.of(size(detail.page_file.used), size(detail.page_file.total)) : m.unknown}</Fact>
         <Fact name={m.gpu}>{detail.gpu === null ? m.unknown : share(detail.gpu)}</Fact>
+        <Fact name={m.video} hint={detail.video ? (detail.video.own ? m.videoOwn : m.videoShared) : undefined}>{detail.video ? m.of(size(detail.video.used), size(detail.video.total)) : m.unknown}</Fact>
         <Fact name={t.dashboard.cpu} hint={m.lastMinute}>{percent(load.cpu.at(-1))}</Fact>
       </div>
       <Reeds values={load.cpu} count={30} />

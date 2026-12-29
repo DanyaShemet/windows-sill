@@ -7,6 +7,7 @@ mod bars;
 mod desktop;
 mod developer;
 mod glass;
+mod gpu;
 mod guard;
 mod icons;
 mod keyboard;
