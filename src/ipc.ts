@@ -49,6 +49,7 @@ export interface Settings extends Look {
   widgets: boolean
   layout: Widget[] | null
   trayShown: string[]
+  dockWide: boolean
   dockPins: string[] | null
   startGroups: Group[]
 }

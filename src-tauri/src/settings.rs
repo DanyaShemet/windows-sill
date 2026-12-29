@@ -75,6 +75,8 @@ pub struct Settings {
     pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
+    /// Док завжди показує всі програми.
+    pub dock_wide: bool,
     /// `None`, доки програми не взято з рідної панелі завдань.
     pub dock_pins: Option<Vec<String>>,
     pub start_groups: Vec<Group>,
@@ -123,6 +125,7 @@ impl Default for Settings {
             widgets: true,
             layout: None,
             tray_shown: Vec::new(),
+            dock_wide: false,
             dock_pins: None,
             start_groups: Vec::new(),
         }

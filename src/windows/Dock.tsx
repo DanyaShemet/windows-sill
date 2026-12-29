@@ -10,6 +10,8 @@ import { useCards } from './bar/useCards'
 import './Dock.css'
 import { dropIndex, isOpen, MAX_DOCK, MAX_SLOTS, moveItem, pick, SLOT } from './launcher'
 
+/** Далі закріплені виїжджають під курсором. Рахується лише місце: інакше видно було б щоразу інший набір. */
+const ALWAYS = 6
 const ICON = 34
 const DRAG_START = 6
 const HIDE_DELAY = 400
@@ -73,6 +75,7 @@ export function Dock({ settings }: { settings: Settings }) {
   const save = (dockPins: string[]) => void ipc.setSettings({ ...settings, dockPins })
   const canPin = (item: Item | undefined) => !!item?.entry && pins < MAX_DOCK
   const active = !!drag
+  const wide = settings.dockWide || hover || active
   const target = drag && (drag.from < pins || canPin(items[drag.from])) ? dropIndex(drag.from, drag.by, pins, !!items[drag.from]?.running) : null
   const shift = (i: number) => {
     if (!drag) return 0
@@ -130,6 +133,7 @@ export function Dock({ settings }: { settings: Settings }) {
       <div
         key={item.id}
         className="dock-item"
+        data-shown={wide || i < ALWAYS || i >= pins}
         data-dragged={drag?.from === i}
         data-moving={active}
         style={drag ? { transform: `translateX(${shift(i)}px)` } : undefined}
@@ -184,6 +188,7 @@ export function Dock({ settings }: { settings: Settings }) {
     )
   }
 
+  const more = settings.dockWide ? t.dock.fewer : t.dock.all
   return (
     <div onContextMenu={(e) => e.preventDefault()}>
       {covered && <div className="dock-edge" onMouseEnter={enter} onMouseLeave={leave} />}
@@ -204,6 +209,18 @@ export function Dock({ settings }: { settings: Settings }) {
           <span className="dock-line" data-moving={active} style={lineShift ? { transform: `translateX(${lineShift}px)` } : undefined} />
         )}
         {items.slice(pins).map((item, k) => icon(item, pins + k))}
+        {pins > ALWAYS && (
+          <button
+            type="button"
+            className="dock-more"
+            aria-label={more}
+            title={more}
+            aria-pressed={settings.dockWide}
+            onClick={() => void ipc.setSettings({ ...settings, dockWide: !settings.dockWide })}
+          >
+            <span />
+          </button>
+        )}
       </nav>
     </div>
   )
