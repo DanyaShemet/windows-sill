@@ -67,11 +67,18 @@ pub struct Session {
     cpu: Option<f64>,
     memory: u64,
     parts: Vec<Part>,
+    #[serde(skip)]
+    pids: Vec<u32>,
 }
 
 impl Session {
     pub fn memory(&self) -> u64 {
         self.memory
+    }
+
+    /// Сам Claude Code й усе, що він запустив.
+    pub fn pids(&self) -> &[u32] {
+        &self.pids
     }
 }
 
@@ -180,18 +187,15 @@ pub fn group(place: Option<&str>, files: &str, procs: &[Proc], cpu: impl Fn(&Pro
     // Файл завершеної сесії лишається, а її номер могла отримати інша програма.
     found.retain(|f| by_pid.get(&f.pid).is_some_and(|p| p.start == f.proc_start));
     let parent = |p: &Proc| by_pid.get(&p.parent).copied().filter(|up| up.pid != p.pid);
-    for p in procs.iter().filter(|p| is_claude(p) && !parent(p).is_some_and(is_claude)) {
-        if !found.iter().any(|f| f.pid == p.pid) {
-            found.push(File { pid: p.pid, session_id: String::new(), cwd: String::new(), started_at: None, proc_start: p.start.clone(), status: None });
-        }
-    }
     let mut parts: HashMap<u32, HashMap<(Kind, String), Sum>> = HashMap::new();
+    let mut pids: HashMap<u32, Vec<u32>> = HashMap::new();
     for p in procs {
         let mut chain = Vec::new();
         let mut at = Some(p);
         // Обмеження на випадок кола з повторно виданих номерів.
         while let Some(q) = at.filter(|_| chain.len() < 32) {
             if found.iter().any(|f| f.pid == q.pid) {
+                pids.entry(q.pid).or_default().push(p.pid);
                 let (kind, name, from) = classify(&chain);
                 let sum = parts.entry(q.pid).or_default().entry((kind, name)).or_default();
                 let one = if kind == Kind::Mcp { from } else { p.pid };
@@ -223,6 +227,7 @@ pub fn group(place: Option<&str>, files: &str, procs: &[Proc], cpu: impl Fn(&Pro
                 cpu: (!used.is_empty()).then(|| used.iter().sum()),
                 memory: mine.iter().map(|p| p.memory).sum(),
                 parts: mine,
+                pids: pids.remove(&f.pid).unwrap_or_default(),
             }
         })
         .collect()
@@ -259,7 +264,9 @@ mod tests {
         let files = r#"{"pid":2,"sessionId":"a","cwd":"/home/me/app","startedAt":5,"procStart":"2","status":"busy","name":"private"}
             {"pid":20,"sessionId":"old","cwd":"/gone","startedAt":1,"procStart":"999"}"#;
         let all = group(Some("Ubuntu"), files, &procs, |_| Some(1.0));
-        assert_eq!(all.len(), 2);
+        // Файл від іншого процесу з тим самим номером не підходить, а без файлу `claude` може бути звичайною програмою Claude.
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].pids(), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
         assert_eq!((all[0].path.as_str(), all[0].status.as_deref(), all[0].memory, all[0].cpu), ("/home/me/app", Some("busy"), 80, Some(10.0)));
         assert_eq!(
             names(&all[0]),
@@ -273,8 +280,6 @@ mod tests {
                 (Kind::Other, "grep", 1, 1)
             ]
         );
-        // Файл від іншого процесу з тим самим номером не підходить.
-        assert_eq!((all[1].path.as_str(), all[1].memory), ("", 30));
     }
 
     #[test]

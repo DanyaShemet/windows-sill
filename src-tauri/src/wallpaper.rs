@@ -69,6 +69,8 @@ pub struct Library {
 pub enum Control {
     Open,
     Pause,
+    /// Вивантажує шпалеру з пам'яті й відеокарти, `Play` повертає її.
+    Stop,
     Play,
     Mute,
     Unmute,
@@ -77,6 +79,7 @@ pub enum Control {
 /// Wallpaper Engine не повідомляє цього, тож пам'ятаємо власні команди.
 static PAUSED: AtomicBool = AtomicBool::new(false);
 static MUTED: AtomicBool = AtomicBool::new(false);
+static STOPPED: AtomicBool = AtomicBool::new(false);
 
 // ---------- Wallpaper Engine ----------
 
@@ -123,9 +126,14 @@ pub fn control(control: Control) -> std::result::Result<(), String> {
             let engine = engine().ok_or("Wallpaper Engine is not installed")?;
             Command::new(engine).spawn().map(drop).map_err(|e| e.to_string())
         }
-        Control::Pause | Control::Play => {
-            command(&[if matches!(control, Control::Pause) { "pause" } else { "play" }])?;
+        Control::Pause | Control::Stop | Control::Play => {
+            command(&[match control {
+                Control::Pause => "pause",
+                Control::Stop => "stop",
+                _ => "play",
+            }])?;
             PAUSED.store(matches!(control, Control::Pause), Ordering::Relaxed);
+            STOPPED.store(matches!(control, Control::Stop), Ordering::Relaxed);
             Ok(())
         }
         Control::Mute | Control::Unmute => {
@@ -134,6 +142,11 @@ pub fn control(control: Control) -> std::result::Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Чи зупинена жива шпалера. `None`: Wallpaper Engine не працює.
+pub fn stopped() -> Option<bool> {
+    engine().is_some_and(|e| active(&e)).then(|| STOPPED.load(Ordering::Relaxed))
 }
 
 fn project(file: &Path) -> Option<serde_json::Value> {

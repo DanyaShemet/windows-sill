@@ -8,7 +8,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env, fs,
     os::windows::process::CommandExt,
     path::PathBuf,
@@ -22,7 +22,7 @@ use windows::{
     Win32::{
         Foundation::*,
         System::{Performance::*, ProcessStatus::*, Threading::*},
-        UI::Shell::CommandLineToArgvW,
+        UI::{Shell::CommandLineToArgvW, WindowsAndMessaging::*},
     },
     core::*,
 };
@@ -317,6 +317,57 @@ fn inside(m: &Memory, cpu: Option<f64>) -> Linux {
     }
 }
 
+// ---------- полегшити роботу ----------
+
+/// Процеси, вікна яких видно на екрані.
+fn with_windows() -> HashSet<u32> {
+    extern "system" fn add(h: HWND, out: LPARAM) -> BOOL {
+        unsafe {
+            if IsWindowVisible(h).as_bool() {
+                let mut pid = 0;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                (*(out.0 as *mut HashSet<u32>)).insert(pid);
+            }
+        }
+        true.into()
+    }
+    let mut out = HashSet::new();
+    unsafe {
+        let _ = EnumWindows(Some(add), LPARAM(&raw mut out as isize));
+    }
+    out
+}
+
+/// Що завершувати у Windows. Програму з вікном, яку відкрив агент, не чіпаємо: у ній може бути незбережене. Sill теж.
+/// Без такого процесу в списку його нащадки до сесії вже не належать.
+fn stoppable(mut procs: Vec<Proc>, shown: &HashSet<u32>, files: &str) -> Vec<u32> {
+    procs.retain(|p| p.name.eq_ignore_ascii_case("claude") || !(shown.contains(&p.pid) || p.name.eq_ignore_ascii_case("sill")));
+    sessions::group(None, files, &procs, |_| None).iter().flat_map(|s| s.pids().to_vec()).collect()
+}
+
+/// Завершує всі сесії Claude Code. Розмови лишаються на диску, їх відкриває `claude --resume`.
+pub fn stop_sessions() {
+    let Some(list) = processes::sample().map(|s| s.list) else { return };
+    // Спершу Windows: WSL може відповідати довго.
+    for pid in stoppable(windows(&list), &with_windows(), &session_files()) {
+        unsafe {
+            if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+                let _ = TerminateProcess(process, 1);
+                let _ = CloseHandle(process);
+            }
+        }
+    }
+    if vm(&list).is_none() {
+        return;
+    }
+    for s in linux::read() {
+        let pids: Vec<u32> = sessions::group(Some(&s.distro), &s.files, &s.procs, |_| None).iter().flat_map(|s| s.pids().to_vec()).collect();
+        if !pids.is_empty() {
+            linux::stop(&s.distro, &pids);
+        }
+    }
+}
+
 // ---------- Orca ----------
 
 /// Робочі теки, якими керує Orca. Порожньо, якщо її немає або вона не запущена.
@@ -343,6 +394,13 @@ mod tests {
     fn config_is_read_from_any_section() {
         let text = "[wsl2]\r\nmemory=16GB # half\r\n#swap=1GB\r\n[experimental]\r\nautoMemoryReclaim = gradual\r\n";
         assert_eq!(config(text), Config { memory: Some("16GB".into()), swap: None, reclaim: Some("gradual".into()) });
+    }
+
+    #[test]
+    fn stopping_spares_apps_with_windows() {
+        let proc = |pid: u32, parent: u32, name: &str| Proc { pid, parent, name: name.into(), start: pid.to_string(), ..Default::default() };
+        let procs = vec![proc(1, 0, "claude"), proc(2, 1, "node"), proc(3, 1, "editor"), proc(4, 3, "helper"), proc(5, 1, "sill"), proc(6, 5, "msedgewebview2"), proc(9, 0, "claude")];
+        assert_eq!(stoppable(procs, &HashSet::from([1, 3]), r#"{"pid":1,"procStart":"1"}"#), [1, 2]);
     }
 
     #[test]

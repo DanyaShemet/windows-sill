@@ -318,7 +318,7 @@ export const ipc = {
   wallpapers: () => invoke<Library>('wallpapers'),
   setWallpaper: (wallpaper: Wallpaper) => invoke<void>('set_wallpaper', { wallpaper }),
   wallpaperColours: (file: string) => invoke<string[]>('wallpaper_colours', { file }),
-  controlWallpaper: (control: 'open' | 'pause' | 'play' | 'mute' | 'unmute') => invoke<void>('control_wallpaper', { control }),
+  controlWallpaper: (control: 'open' | 'pause' | 'stop' | 'play' | 'mute' | 'unmute') => invoke<void>('control_wallpaper', { control }),
   pickPicture: () => invoke<string | null>('pick_picture'),
   /** Гучність програми, де грає музика. `null`, якщо її звук не знайдено. */
   playerVolume: () => invoke<Channel | null>('player_volume'),
@@ -330,6 +330,10 @@ export const ipc = {
   showMonitor: (view: MonitorView) => invoke<void>('show_monitor', { view }),
   systemDetail: () => invoke<SystemDetail | null>('system_detail'),
   developer: () => invoke<Developer | null>('developer_state'),
+  /** `null`: Wallpaper Engine не працює. */
+  wallpaperStopped: () => invoke<boolean | null>('wallpaper_stopped'),
+  stopSessions: () => invoke<void>('stop_sessions'),
+  shutdownWsl: () => invoke<boolean>('shutdown_wsl'),
   worktrees: () => invoke<Worktree[]>('worktrees'),
   processes: (order: UsageOrder) => invoke<TopUsage>('processes', { order }),
   desktopItems: () => invoke<DesktopItem[]>('desktop_items'),

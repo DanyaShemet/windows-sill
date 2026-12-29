@@ -8,7 +8,11 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::windows::process::CommandExt,
     process::{Child, ChildStdin, Command, Stdio},
-    sync::{Mutex, mpsc},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -116,6 +120,9 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State { readers: Vec::new(), listed: None, asked: None, watched: false });
 
+/// Доки WSL закривається, новий читач запустив би її знову.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
 fn running() -> Vec<String> {
     let out = wsl().args(["--list", "--running", "--quiet"]).stdin(Stdio::null()).output();
     out.map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default()
@@ -128,7 +135,7 @@ pub fn read() -> Vec<Snapshot> {
         let names = running();
         state.readers.retain(|r| names.contains(&r.distro));
         for name in names {
-            if !state.readers.iter().any(|r| r.distro == name) {
+            if !CLOSING.load(Ordering::Relaxed) && !state.readers.iter().any(|r| r.distro == name) {
                 match Reader::start(&name) {
                     Ok(r) => state.readers.push(r),
                     Err(e) => log(format!("WSL is not readable: {e}")),
@@ -149,6 +156,20 @@ pub fn read() -> Vec<Snapshot> {
         thread::spawn(rest);
     }
     out
+}
+
+/// Закриває WSL разом з усім, що в ній працює. Читачів не чекає: завислу WSL теж треба закрити.
+pub fn shutdown() -> bool {
+    CLOSING.store(true, Ordering::Relaxed);
+    let done = wsl().arg("--shutdown").stdin(Stdio::null()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+    CLOSING.store(false, Ordering::Relaxed);
+    done
+}
+
+/// Просить процеси завершитися, а за дві секунди завершує тих, хто лишився.
+pub fn stop(distro: &str, pids: &[u32]) {
+    let pids = pids.iter().map(u32::to_string);
+    let _ = wsl().args(["-d", distro, "--exec", "sh", "-c", r#"kill "$@"; sleep 2; kill -9 "$@""#, "sh"]).args(pids).stdin(Stdio::null()).stdout(Stdio::null()).status();
 }
 
 /// Прибирає читачів, коли їх перестали питати.

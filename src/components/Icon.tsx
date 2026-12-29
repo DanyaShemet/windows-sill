@@ -38,6 +38,7 @@ const ICONS = {
       <path d="M4 16l4.5-4.5 4 4 3-2.5 4.5 4M15.5 9h.01" />
     </>
   ),
+  gauge: <path d="M5.6 18.5a8.5 8.5 0 1 1 12.8 0M12 13.5l3.6-4.6M12 13.5h.01" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   chevron: <path d="M14.5 6.5L9 12l5.5 5.5" />,
   mic: (

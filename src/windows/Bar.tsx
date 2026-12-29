@@ -8,6 +8,7 @@ import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
 import './Bar.css'
 import { Apps } from './bar/Apps'
+import { Relief } from './bar/Relief'
 import { SystemPart } from './bar/SystemPart'
 import { Tray } from './bar/Tray'
 import { formatBarDate, useNow } from './clock'
@@ -71,6 +72,7 @@ export function Bar({ settings }: { settings: Settings }) {
             <img src={logo} width={20} height={20} alt="" draggable={false} />
           </button>
         )}
+        {primary && settings.developer && <Relief />}
         {primary && system && <SystemPart system={system} dashboard={dashboard} />}
         {primary ? (
           <button type="button" className="bar-clock hover num" aria-expanded={dashboard} onClick={() => void ipc.dashboard(!dashboard)}>

@@ -7,6 +7,7 @@ use crate::{
     developer,
     guard, icons, keyboard,
     launcher::{self, Catalog, Page, Power},
+    linux,
     media::{self, Media},
     mixer::{self, Channel, Player},
     occupancy::DockState,
@@ -598,6 +599,23 @@ async fn developer_state() -> Option<developer::State> {
 }
 
 #[tauri::command]
+async fn wallpaper_stopped() -> Option<bool> {
+    wallpaper::stopped()
+}
+
+#[tauri::command]
+async fn stop_sessions() {
+    log("stop all sessions requested");
+    developer::stop_sessions();
+}
+
+#[tauri::command]
+async fn shutdown_wsl() -> bool {
+    log("WSL shutdown requested");
+    linux::shutdown()
+}
+
+#[tauri::command]
 async fn worktrees() -> Vec<developer::Worktree> {
     developer::worktrees()
 }
@@ -856,7 +874,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees
+            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees, wallpaper_stopped, stop_sessions, shutdown_wsl
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");
