@@ -20,6 +20,7 @@ mod system;
 mod tasks;
 mod thumbnails;
 mod tray;
+mod update;
 mod util;
 mod wallpaper;
 
@@ -30,7 +31,12 @@ fn main() {
         (Some("--shell"), Some(guard)) => app::run(guard, args.iter().any(|a| a == guard::QUIET)),
         (Some("--guard"), Some(shell)) => guard::attach(shell),
         (Some("--restore"), _) => recovery::restore(),
-        (Some("--autostart"), _) => guard::launch(true),
+        (Some("--quit"), _) => guard::quit(),
+        (Some("--uninstall"), _) => {
+            guard::quit();
+            wallpaper::give_back(settings::own_wallpaper());
+        }
+        (Some(guard::AUTOSTART), _) => guard::launch(true),
         _ => guard::launch(false),
     }
 }

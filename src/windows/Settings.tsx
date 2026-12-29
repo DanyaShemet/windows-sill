@@ -3,8 +3,9 @@ import logo from '../assets/logo.svg'
 import { Icon, type IconName } from '../components/Icon'
 import { Switch } from '../components/Switch'
 import { currentWindow, ipc, type Library, type Look, type Settings as Values, type Wallpaper } from '../ipc'
-import { lookOf, ownWallpaper, same, withLook } from '../look'
+import { isOwn, lookOf, ownWallpaper, same, withLook } from '../look'
 import { t } from '../strings'
+import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
 import { Row } from './settings/Row'
 import { Themes } from './settings/Themes'
@@ -48,6 +49,7 @@ export function Settings({ settings }: { settings: Values }) {
   const maximised = useMaximised()
   useGlass(settings.blur)
   const { library, setLibrary, reload } = useLibrary()
+  const update = useBackendValue(ipc.update, 'update')
   const [autostart, setAutostart] = useState(false)
   useEffect(() => void ipc.autostart().then(setAutostart), [])
   // Після очікування на шпалеру налаштування могли змінитися.
@@ -62,6 +64,7 @@ export function Settings({ settings }: { settings: Values }) {
   const change = (patch: Partial<Values>) => save({ ...latest.current, ...patch })
   const restyle = (patch: Partial<Look>, more: Partial<Values> = {}) => save({ ...withLook(latest.current, patch), ...more })
   const own = library && ownWallpaper(library, settings.ownWallpaper)
+  const remember = library && isOwn(library.current) ? { ownWallpaper: library.current } : {}
   const setWallpaper = async (wallpaper: Wallpaper) => {
     try {
       await ipc.setWallpaper(wallpaper)
@@ -75,14 +78,14 @@ export function Settings({ settings }: { settings: Values }) {
   const pickWallpaper = async (wallpaper: Wallpaper) => {
     if (!(await setWallpaper(wallpaper))) return
     const accent = latest.current.accentFollows ? (await ipc.wallpaperColours(wallpaper.file))[0] : undefined
-    restyle({ wallpaper, ...(accent && { accent }) }, own ? { ownWallpaper: own } : {})
+    restyle({ wallpaper, ...(accent && { accent }) }, remember)
   }
   const follow = async (accentFollows: boolean) => {
     const accent = accentFollows && library ? (await ipc.wallpaperColours(library.current.file))[0] : undefined
     restyle(accent ? { accent } : {}, { accentFollows })
   }
   /** Колір, вибраний руками чи разом із темою, важливіший за колір шпалери. */
-  const pickLook = (patch: Partial<Look>) => restyle(patch, { ...(patch.accent !== undefined && { accentFollows: false }), ...(patch.wallpaper && own && { ownWallpaper: own }) })
+  const pickLook = (patch: Partial<Look>) => restyle(patch, { ...(patch.accent !== undefined && { accentFollows: false }), ...(patch.wallpaper && remember) })
   const pickTheme = async (theme: Look) => {
     const { wallpaper, ...look } = lookOf(theme)
     const ready = !wallpaper || same(wallpaper, library?.current ?? null) || (await setWallpaper(wallpaper))
@@ -144,6 +147,14 @@ export function Settings({ settings }: { settings: Values }) {
                   )
                 }
               />
+            </Row>
+            <Row icon="restart" name={s.updates} hint={update?.ready ? s.updateReady(update.ready) : s.updatesHint(update?.version ?? '')}>
+              {update?.ready && (
+                <button type="button" className="settings-button hover" onClick={() => void ipc.installUpdate()}>
+                  {s.updateNow}
+                </button>
+              )}
+              <Switch label={s.updates} on={settings.updates} onChange={(updates) => change({ updates })} />
             </Row>
             <p className="settings-note">{s.restoreHint}</p>
           </>

@@ -14,6 +14,24 @@ use windows::{
 const RUNNING: PCWSTR = w!("Local\\SillRunning");
 pub const OPEN_SETTINGS: PCWSTR = w!("Local\\SillOpenSettings");
 
+const QUIT: PCWSTR = w!("Local\\SillQuit");
+pub const AUTOSTART: &str = "--autostart";
+
+/// Закриває Sill, який працює, і чекає, доки сторож поверне Windows звичний вигляд.
+pub fn quit() {
+    unsafe {
+        if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, QUIT) {
+            let _ = SetEvent(event);
+        }
+        for _ in 0..100 {
+            let Ok(mutex) = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, RUNNING) else { break };
+            let _ = CloseHandle(mutex);
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    recovery::restore();
+}
+
 /// `quiet`: разом із Windows запускаємося без вікна налаштувань.
 pub const QUIET: &str = "--quiet";
 
@@ -54,7 +72,17 @@ fn watch(shell: HANDLE) {
         if RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_F12.0 as u32).is_err() {
             log("emergency hotkey is taken by another app");
         }
-        while MsgWaitForMultipleObjects(Some(&[shell]), false, INFINITE, QS_ALLINPUT) != WAIT_OBJECT_0 {
+        let stop = CreateEventW(None, false, false, QUIT).ok();
+        let handles: Vec<HANDLE> = [Some(shell), stop].into_iter().flatten().collect();
+        loop {
+            let woken = MsgWaitForMultipleObjects(Some(&handles), false, INFINITE, QS_ALLINPUT);
+            if woken == WAIT_OBJECT_0 {
+                break;
+            }
+            if stop.is_some() && woken.0 == WAIT_OBJECT_0.0 + 1 {
+                log("asked to quit");
+                let _ = TerminateProcess(shell, 0);
+            }
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_HOTKEY {

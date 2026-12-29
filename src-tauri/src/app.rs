@@ -15,6 +15,7 @@ use crate::{
     tasks::{self, App},
     thumbnails::{self, Slot},
     tray::{self, Press, Tray, TrayItem},
+    update,
     util::log,
     wallpaper::{self, Control, Library, Wallpaper},
 };
@@ -473,7 +474,10 @@ async fn get_settings(shell: State<'_, Shell>) -> Result<Settings, String> {
 #[tauri::command]
 async fn set_settings(app: AppHandle, shell: State<'_, Shell>, settings: Settings) -> Result<(), String> {
     settings::save(&shell.path, &settings).map_err(|e| e.to_string())?;
-    *shell.settings.lock().unwrap() = settings.clone();
+    let before = std::mem::replace(&mut *shell.settings.lock().unwrap(), settings.clone());
+    if settings.updates != before.updates {
+        update::request(update::Request::Check);
+    }
     apply(&app, &settings);
     app.emit("settings", settings).map_err(|e| e.to_string())
 }
@@ -611,6 +615,20 @@ async fn set_player_volume(shell: State<'_, Shell>, level: u8) -> Result<(), Str
 #[tauri::command]
 async fn set_volume(level: u8) {
     system::set_volume(level);
+}
+
+pub fn updates_allowed(app: &AppHandle) -> bool {
+    app.state::<Shell>().settings.lock().unwrap().updates
+}
+
+#[tauri::command]
+async fn update_state(app: AppHandle) -> update::State {
+    update::state(&app)
+}
+
+#[tauri::command]
+async fn install_update() {
+    update::request(update::Request::Install);
 }
 
 #[tauri::command]
@@ -766,6 +784,7 @@ async fn restore_windows(app: AppHandle) {
 pub fn run(guard_pid: u32, quiet: bool) {
     guard::keep_alive(guard_pid);
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("icon", |_, request| {
             let png = icons::png(request.uri().path().trim_start_matches('/'));
             let response = tauri::http::Response::builder().status(if png.is_some() { 200 } else { 404 });
@@ -789,7 +808,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            autostart_state, set_autostart, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
+            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");
@@ -857,6 +876,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
                 }
             });
             apply(app.handle(), &settings);
+            update::start(app.handle().clone());
             if !quiet {
                 open_settings(app.handle());
             }

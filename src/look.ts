@@ -30,10 +30,13 @@ export function sameLook(a: Look, b: Look): boolean {
   return same(a.wallpaper, b.wallpaper) && JSON.stringify(lookOf({ ...a, wallpaper: null })) === JSON.stringify(lookOf({ ...b, wallpaper: null }))
 }
 
-/** Шпалера людини, а не з набору Sill: теперішня або та, що була до пресета. */
-export function ownWallpaper({ current, original }: Pick<Library, 'current' | 'original'>, saved: Wallpaper | null): Wallpaper | null {
-  if (current.file && !PICTURES.includes(current.file)) return current
-  return saved ?? (original ? { kind: 'picture', file: original } : null)
+export const isOwn = ({ file }: Wallpaper) => file !== '' && !PICTURES.includes(file)
+
+/** Шпалера людини, а не з набору Sill: теперішня або та, що була до пресета. Живу без Wallpaper Engine не показати. */
+export function ownWallpaper({ current, original, running }: Pick<Library, 'current' | 'original' | 'running'>, saved: Wallpaper | null): Wallpaper | null {
+  if (isOwn(current)) return current
+  if (saved && (saved.kind === 'picture' || running)) return saved
+  return original ? { kind: 'picture', file: original } : null
 }
 
 /** Прозорість і заокруглення теми отримують усі віджети, навіть налаштовані окремо. */

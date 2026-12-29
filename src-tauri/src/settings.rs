@@ -63,6 +63,8 @@ pub struct Settings {
     pub accent_follows: bool,
     /// Остання шпалера, яка не з набору Sill: її повертає пресет «My wallpaper».
     pub own_wallpaper: Option<Wallpaper>,
+    /// Дозвіл шукати й ставити нові версії. Без нього Sill не звертається до мережі.
+    pub updates: bool,
     /// Без смуги немає трея й годинника, тому острів і док працюють лише разом із нею.
     /// Усе, що замінює звичний вигляд Windows: смуга, острів, док із «Пуском», панель іконок.
     pub panels: bool,
@@ -73,8 +75,6 @@ pub struct Settings {
     pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
     pub tray_shown: Vec<String>,
-    /// Док завжди показує всі програми.
-    pub dock_wide: bool,
     /// `None`, доки програми не взято з рідної панелі завдань.
     pub dock_pins: Option<Vec<String>>,
     pub start_groups: Vec<Group>,
@@ -117,12 +117,12 @@ impl Default for Settings {
             themes: Vec::new(),
             accent_follows: false,
             own_wallpaper: None,
+            updates: false,
             panels: true,
             icons_open: false,
             widgets: true,
             layout: None,
             tray_shown: Vec::new(),
-            dock_wide: false,
             dock_pins: None,
             start_groups: Vec::new(),
         }
@@ -136,6 +136,12 @@ pub fn load(path: &Path) -> Settings {
         let _ = fs::rename(path, path.with_extension("broken.json"));
         Settings::default()
     })
+}
+
+/// Для видалення, коли оболонка вже не працює. Тека названа за `identifier` у tauri.conf.json.
+pub fn own_wallpaper() -> Option<Wallpaper> {
+    let folder = std::env::var_os("APPDATA")?;
+    load(&Path::new(&folder).join("app.sill.desktop").join("settings.json")).own_wallpaper
 }
 
 pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {

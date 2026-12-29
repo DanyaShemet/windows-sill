@@ -14,10 +14,11 @@ test('a preset matches only together with its wallpaper', () => {
 test('own wallpaper outlives a preset', () => {
   const live = { kind: 'live', file: 'C:\\x\\project.json' } as const
   const chalk = { kind: 'picture', file: 'chalk.jpg' } as const
-  expect(ownWallpaper({ current: live, original: 'C:\\old.jpg' }, null)).toEqual(live)
-  expect(ownWallpaper({ current: chalk, original: 'C:\\old.jpg' }, live)).toEqual(live)
-  expect(ownWallpaper({ current: chalk, original: 'C:\\old.jpg' }, null)).toEqual({ kind: 'picture', file: 'C:\\old.jpg' })
-  expect(ownWallpaper({ current: chalk, original: null }, null)).toBeNull()
+  expect(ownWallpaper({ running: true, current: live, original: 'C:\\old.jpg' }, null)).toEqual(live)
+  expect(ownWallpaper({ running: true, current: chalk, original: 'C:\\old.jpg' }, live)).toEqual(live)
+  expect(ownWallpaper({ running: true, current: chalk, original: 'C:\\old.jpg' }, null)).toEqual({ kind: 'picture', file: 'C:\\old.jpg' })
+  expect(ownWallpaper({ running: false, current: chalk, original: 'C:\\old.jpg' }, live)).toEqual({ kind: 'picture', file: 'C:\\old.jpg' })
+  expect(ownWallpaper({ running: true, current: chalk, original: null }, null)).toBeNull()
 })
 
 test('only the changed value reaches widgets', () => {

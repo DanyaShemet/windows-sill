@@ -240,6 +240,28 @@ pub fn pick(owner: Option<isize>) -> Option<String> {
     .flatten()
 }
 
+/// Під час видалення: картинка з набору Sill зникне разом із ним, тому повертаємо попередню.
+/// Картинку, яку людина вибрала сама, не чіпаємо.
+pub fn give_back(own: Option<Wallpaper>) {
+    let ours = data_dir().join("wallpapers");
+    if windows_picture().is_some_and(|p| Path::new(&p).starts_with(&ours)) {
+        let live = Some(library().current).filter(|w| matches!(w, Wallpaper::Live(_))).or(own.filter(|w| matches!(w, Wallpaper::Live(_))));
+        let before = fs::read_to_string(original_file()).ok().filter(|p| Path::new(p).is_file());
+        let windows = std::env::var("SystemRoot").unwrap_or_default() + r"\Web\Wallpaper\Windows\img0.jpg";
+        if let Err(e) = set_picture(&before.unwrap_or(windows)) {
+            log(format!("the previous picture did not return: {e}"));
+            return;
+        }
+        if let Some(live) = live {
+            let _ = set(&live);
+        }
+    }
+    let _ = fs::remove_dir_all(ours);
+    for file in [original_file(), data_dir().join("sill.log")] {
+        let _ = fs::remove_file(file);
+    }
+}
+
 // ---------- спільне ----------
 
 pub fn library() -> Library {

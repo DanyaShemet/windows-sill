@@ -43,12 +43,12 @@ export interface Settings extends Look {
   accentFollows: boolean
   /** Остання шпалера, яка не з набору Sill. */
   ownWallpaper: Wallpaper | null
+  updates: boolean
   panels: boolean
   iconsOpen: boolean
   widgets: boolean
   layout: Widget[] | null
   trayShown: string[]
-  dockWide: boolean
   dockPins: string[] | null
   startGroups: Group[]
 }
@@ -236,6 +236,8 @@ export const ipc = {
   media: () => invoke<Media | null>('media_state'),
   openPlayer: () => invoke<void>('open_player'),
   mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),
+  update: () => invoke<{ version: string; ready: string | null }>('update_state'),
+  installUpdate: () => invoke<void>('install_update'),
   autostart: () => invoke<boolean>('autostart_state'),
   setAutostart: (on: boolean) => invoke<void>('set_autostart', { on }),
   wallpapers: () => invoke<Library>('wallpapers'),

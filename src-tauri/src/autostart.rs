@@ -1,6 +1,6 @@
 //! Запуск разом із Windows: запис у розділі `Run` користувача.
 
-use crate::util::set_registry_text;
+use crate::{guard::AUTOSTART, util::set_registry_text};
 use windows::{Win32::System::Registry::*, core::*};
 
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -9,7 +9,7 @@ const APPROVED: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explo
 const NAME: PCWSTR = w!("Sill");
 
 fn command() -> std::io::Result<String> {
-    Ok(format!("\"{}\" --autostart", std::env::current_exe()?.display()))
+    Ok(format!("\"{}\" {AUTOSTART}", std::env::current_exe()?.display()))
 }
 
 pub fn is_on() -> bool {
