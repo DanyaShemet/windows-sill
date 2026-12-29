@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DanyaShemet/windows-sill/releases/latest"><img src="docs/images/download.svg" width="360" alt="Завантажити для Windows 11"></a>
+  <a href="https://github.com/DanyaShemet/windows-sill/releases/latest"><img src="docs/images/download.svg" width="220" alt="Завантажити для Windows 11"></a>
 </p>
 
 <p align="center">
