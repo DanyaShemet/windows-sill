@@ -6,12 +6,13 @@ import { type Channel, ipc, type Media, type Settings } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
+import { soundIcon } from './bar/SystemPart'
 import { addTime, clock, type Focus, songPosition, timeLeft, toggleFocus } from './focus'
 import './Island.css'
 
 const SHADOW = 20
 const CLOSE_DELAY = 300
-const MIXER_EVERY = 1000
+const VOLUME_EVERY = 1000
 const GAP = 8
 /** Половина ширини згорнутого острова, як у Island.css. */
 const HALF = { mini: 28, strip: 140, small: 150 }
@@ -79,16 +80,37 @@ function FocusTab({ focus, now, onChange }: { focus: Focus; now: number; onChang
   )
 }
 
-function SoundTab() {
-  const [channels, setChannels] = useState<Channel[] | null>(null)
+function Volume({ art, name, level, onChange }: { art: ReactNode; name: string; level: number; onChange: (level: number) => void }) {
+  return (
+    <div className="volume-row">
+      {art}
+      <div>
+        <div className="volume-name">
+          <span>{name}</span>
+          <span className="num">{level}</span>
+        </div>
+        <Range label={name} value={level} max={100} onInput={onChange} onCommit={onChange} />
+      </div>
+    </div>
+  )
+}
+
+function SoundTab({ media }: { media: Media | null }) {
+  const system = useBackendValue(ipc.system, 'system')
+  const [player, setPlayer] = useState<Channel | null>(null)
   useEffect(() => {
-    const load = () => void ipc.mixer().then(setChannels)
+    const load = () => void ipc.playerVolume().then(setPlayer)
     load()
-    const id = setInterval(load, MIXER_EVERY)
+    const id = setInterval(load, VOLUME_EVERY)
     return () => clearInterval(id)
   }, [])
-  if (!channels) return null
-  if (!channels.length) {
+  const changePlayer = (level: number) => {
+    setPlayer((p) => p && { ...p, level })
+    void ipc.setPlayerVolume(level)
+  }
+  if (!system) return null
+  const { volume } = system
+  if (!volume) {
     return (
       <div className="island-empty">
         <Icon name="sound" size={32} />
@@ -97,19 +119,18 @@ function SoundTab() {
     )
   }
   return (
-    <div className="mixer">
-      {channels.map((c) => {
-        const name = c.name || t.island.systemSounds
-        return (
-          <div key={c.id}>
-            <div className="mixer-name">
-              <span>{name}</span>
-              <span className="num">{c.level}</span>
-            </div>
-            <Range label={name} value={c.level} max={100} onInput={(level) => void ipc.setAppVolume(c.id, level)} onCommit={(level) => void ipc.setAppVolume(c.id, level)} />
-          </div>
-        )
-      })}
+    <div className="volumes">
+      <Volume
+        art={
+          <span className="volume-icon">
+            <Icon name={soundIcon(volume)} />
+          </span>
+        }
+        name={t.island.system}
+        level={volume.muted ? 0 : volume.level}
+        onChange={(level) => void ipc.setVolume(level)}
+      />
+      {media && player && <Volume art={<Cover media={media} size={44} radius={12} />} name={player.name} level={player.level} onChange={changePlayer} />}
     </div>
   )
 }
@@ -203,7 +224,7 @@ export function Island({ settings }: { settings: Settings }) {
         <div className="island-tab">
           {tab === 'music' && <MusicTab media={media} />}
           {tab === 'focus' && <FocusTab focus={focus} now={focus.state === 'running' ? now : Date.now()} onChange={setFocus} />}
-          {tab === 'sound' && <SoundTab />}
+          {tab === 'sound' && <SoundTab media={media} />}
         </div>
         <div className="island-tabs">
           {TABS.map((x) => (

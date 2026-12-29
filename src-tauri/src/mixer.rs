@@ -1,29 +1,31 @@
-//! Гучність окремих програм. Стан читається на вимогу, доки список видно.
+//! Гучність програми, де грає музика. Стан читається на вимогу, доки його видно.
 
-use crate::{tasks, util::process_path};
+use crate::{
+    tasks::{self, packaged_id},
+    util::process_path,
+};
 use serde::Serialize;
-use std::{collections::HashMap, sync::Mutex};
+use std::sync::Mutex;
 use windows::{
-    Win32::{Foundation::S_OK, Media::Audio::*, System::Com::*},
+    Win32::{Media::Audio::*, System::Com::*},
     core::*,
 };
 
-const SYSTEM: &str = "system";
+/// Програма з плеєром: ідентифікатор від системи й файл процесу, якому належить її вікно.
+/// Вебпрограма браузера має власний ідентифікатор, а звук її йде від самого браузера.
+pub struct Player {
+    pub id: String,
+    pub path: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Channel {
-    pub id: String,
-    /// Порожня для системних звуків.
     pub name: String,
     pub level: u8,
 }
 
-struct Session {
-    id: String,
-    volume: ISimpleAudioVolume,
-}
-
-fn sessions() -> Result<Vec<Session>> {
+/// Програма може мати кілька сеансів.
+fn sessions(player: &Player) -> Result<Vec<(String, ISimpleAudioVolume)>> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -35,52 +37,61 @@ fn sessions() -> Result<Vec<Session>> {
             if session.GetState().is_ok_and(|s| s == AudioSessionStateExpired) {
                 continue;
             }
-            let id = if session.IsSystemSoundsSession() == S_OK {
-                Some(SYSTEM.to_string())
-            } else {
-                session.GetProcessId().ok().and_then(process_path)
-            };
-            let (Some(id), Ok(volume)) = (id, session.cast()) else { continue };
-            out.push(Session { id, volume });
+            let Ok(pid) = session.GetProcessId() else { continue };
+            let (Some(path), Ok(volume)) = (process_path(pid), session.cast()) else { continue };
+            if belongs(player, &path) || packaged_id(pid).is_some_and(|id| id == player.id) {
+                out.push((path, volume));
+            }
         }
         Ok(out)
     }
 }
 
-fn name(id: &str) -> String {
-    static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-    if id == SYSTEM {
-        return String::new();
-    }
-    if let Some(n) = NAMES.lock().unwrap().get_or_insert_default().get(id) {
-        return n.clone();
-    }
-    let name = tasks::describe(id).0;
-    NAMES.lock().unwrap().get_or_insert_default().insert(id.into(), name.clone());
-    name
+fn belongs(player: &Player, path: &str) -> bool {
+    player.path.as_ref().is_some_and(|p| p.eq_ignore_ascii_case(path)) || path.rsplit('\\').next().is_some_and(|file| file.eq_ignore_ascii_case(&player.id))
 }
 
-/// Одна програма може мати кілька сеансів, показуємо найгучніший.
-pub fn channels() -> Vec<Channel> {
-    let mut out: Vec<Channel> = Vec::new();
-    for s in sessions().unwrap_or_default() {
-        let muted = unsafe { s.volume.GetMute() }.is_ok_and(|m| m.as_bool());
-        let level = if muted { 0 } else { (unsafe { s.volume.GetMasterVolume() }.unwrap_or(0.0) * 100.0).round() as u8 };
-        match out.iter_mut().find(|c| c.id == s.id) {
-            Some(c) => c.level = c.level.max(level),
-            None => out.push(Channel { name: name(&s.id), id: s.id, level }),
-        }
+fn name(path: &str) -> String {
+    static LAST: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+    let mut last = LAST.lock().unwrap();
+    if last.0 != path {
+        *last = (path.into(), tasks::describe(path).0);
     }
-    out.sort_by_key(|c| (c.id == SYSTEM, c.name.to_lowercase()));
-    out
+    last.1.clone()
 }
 
-pub fn set(id: &str, level: u8) -> Result<()> {
-    for s in sessions()?.iter().filter(|s| s.id == id) {
+/// Рівень найгучнішого сеансу. `None`, якщо програма зараз не має звуку.
+pub fn read(player: &Player) -> Option<Channel> {
+    let sessions = sessions(player).ok()?;
+    let level = |v: &ISimpleAudioVolume| unsafe {
+        if v.GetMute().is_ok_and(|m| m.as_bool()) { 0.0 } else { v.GetMasterVolume().unwrap_or(0.0) }
+    };
+    let loudest = sessions.iter().map(|(_, v)| level(v)).reduce(f32::max)?;
+    Some(Channel { name: name(&sessions[0].0), level: (loudest * 100.0).round() as u8 })
+}
+
+pub fn set(player: &Player, level: u8) -> Result<()> {
+    for (_, volume) in sessions(player)? {
         unsafe {
-            s.volume.SetMasterVolume(level.min(100) as f32 / 100.0, std::ptr::null())?;
-            s.volume.SetMute(false, std::ptr::null())?;
+            volume.SetMasterVolume(level.min(100) as f32 / 100.0, std::ptr::null())?;
+            volume.SetMute(false, std::ptr::null())?;
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_belongs_to_the_player() {
+        let chrome = r"C:\Chrome\chrome.exe";
+        let web = Player { id: "Chrome._crx_abc".into(), path: Some(r"c:\chrome\Chrome.exe".into()) };
+        assert!(belongs(&web, chrome));
+        assert!(!belongs(&web, r"C:\Slack\slack.exe"));
+        let hidden = Player { id: "Spotify.exe".into(), path: None };
+        assert!(belongs(&hidden, r"C:\Apps\spotify.exe"));
+        assert!(!belongs(&hidden, r"C:\Apps\notspotify.exe"));
+    }
 }

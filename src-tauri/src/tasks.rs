@@ -241,7 +241,7 @@ fn title(h: HWND) -> String {
 }
 
 /// Програма з Microsoft Store: вікно її не називає, а процес знає.
-fn packaged_id(pid: u32) -> Option<String> {
+pub fn packaged_id(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut id = [0u16; APPLICATION_USER_MODEL_ID_MAX_LENGTH as usize];
@@ -305,6 +305,13 @@ pub fn toggle_desktop() {
     let down = KEYBD_EVENT_FLAGS(0);
     let keys = [key(VK_LWIN, KEYEVENTF_EXTENDEDKEY), key(VK_D, down), key(VK_D, KEYEVENTF_KEYUP), key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
     unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+}
+
+/// Файл процесу, якому належить вікно.
+pub fn window_path(id: i64) -> Option<String> {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(handle(id), Some(&mut pid)) };
+    process_path(pid)
 }
 
 pub fn activate(id: i64) {

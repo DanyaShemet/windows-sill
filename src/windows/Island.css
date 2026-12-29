@@ -302,29 +302,42 @@
   color: var(--on);
 }
 
-.mixer {
+.volumes {
   flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  overflow-y: auto;
-  scrollbar-width: none;
+  justify-content: center;
+  gap: 28px;
 }
 
-.mixer-name {
+.volume-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.volume-icon {
+  height: 44px;
+  border-radius: 12px;
+  background: var(--fill);
+  display: grid;
+  place-items: center;
+}
+
+.volume-name {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   font-weight: 500;
 }
 
-.mixer-name span:first-child {
+.volume-name span:first-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.mixer-name .num {
+.volume-name .num {
   color: var(--ink2);
 }

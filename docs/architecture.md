@@ -14,7 +14,7 @@
 | `src-tauri/src/system.rs` | мова, мережа, звук, мікрофон, батарея, окремий потік |
 | `src-tauri/src/desktop.rs` | іконки столу та їхнє рідне меню, окремий потік |
 | `src-tauri/src/media.rs` | музика з будь-якого плеєра, окремий потік |
-| `src-tauri/src/mixer.rs` | гучність окремих програм |
+| `src-tauri/src/mixer.rs` | гучність програми, де грає музика |
 | `src-tauri/src/quick.rs` | Wi-Fi, Bluetooth, «не турбувати», процесор, пам'ять |
 | `src-tauri/src/launcher.rs` | встановлені програми, недавні файли, запуск, живлення, окремий потік |
 | `src-tauri/src/keyboard.rs` | комбінація для переходу в смугу |

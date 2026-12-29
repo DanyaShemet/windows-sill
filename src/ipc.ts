@@ -129,7 +129,6 @@ export interface Media {
 export type MediaAction = 'toggle' | 'next' | 'previous' | { seek: number } | { shuffle: boolean } | { repeat: boolean }
 
 export interface Channel {
-  id: string
   name: string
   level: number
 }
@@ -198,8 +197,9 @@ export const ipc = {
   media: () => invoke<Media | null>('media_state'),
   openPlayer: () => invoke<void>('open_player'),
   mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),
-  mixer: () => invoke<Channel[]>('mixer'),
-  setAppVolume: (id: string, level: number) => invoke<void>('set_app_volume', { id, level }),
+  /** Гучність програми, де грає музика. `null`, якщо її звук не знайдено. */
+  playerVolume: () => invoke<Channel | null>('player_volume'),
+  setPlayerVolume: (level: number) => invoke<void>('set_player_volume', { level }),
   setVolume: (level: number) => invoke<void>('set_volume', { level }),
   quick: () => invoke<Quick>('quick_state'),
   setQuick: (toggle: QuickToggle, on: boolean) => invoke<void>('set_quick', { toggle, on }),

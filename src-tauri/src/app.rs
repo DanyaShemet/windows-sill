@@ -6,7 +6,7 @@ use crate::{
     guard, icons, keyboard,
     launcher::{self, Catalog, Page, Power},
     media::{self, Media},
-    mixer::{self, Channel},
+    mixer::{self, Channel, Player},
     occupancy::DockState,
     quick::{self, Load, Quick, Toggle},
     settings::{self, Group, Settings},
@@ -550,17 +550,27 @@ async fn media_state(shell: State<'_, Shell>) -> Result<Option<Media>, String> {
     Ok(shell.media.lock().unwrap().clone())
 }
 
-/// Показує вікно програми, де грає музика. Коли вікна немає, запускає її: так вона повертається з трея.
-#[tauri::command]
-async fn open_player(shell: State<'_, Shell>) -> Result<(), String> {
-    let Some(id) = shell.media.lock().unwrap().as_ref().map(|m| m.app.clone()) else { return Ok(()) };
+/// Програма, де грає музика, та її вікно, якщо воно є.
+fn player(shell: &Shell) -> Option<(String, Option<i64>)> {
+    let id = shell.media.lock().unwrap().as_ref().map(|m| m.app.clone())?;
     let file = format!("\\{}", id.to_lowercase());
     let window = shell.apps.lock().unwrap().iter().find(|a| a.id == id || a.id.to_lowercase().ends_with(&file)).map(|a| a.recent);
-    match window {
-        Some(w) => tasks::activate(w),
-        None => launcher::launch(&id),
+    Some((id, window))
+}
+
+/// Коли вікна немає, запускає програму: так вона повертається з трея.
+#[tauri::command]
+async fn open_player(shell: State<'_, Shell>) -> Result<(), String> {
+    match player(&shell) {
+        Some((_, Some(w))) => tasks::activate(w),
+        Some((id, None)) => launcher::launch(&id),
+        None => {}
     }
     Ok(())
+}
+
+fn sound_of(shell: &Shell) -> Option<Player> {
+    player(shell).map(|(id, window)| Player { id, path: window.and_then(tasks::window_path) })
 }
 
 #[tauri::command]
@@ -569,13 +579,13 @@ async fn media_action(action: media::Action) {
 }
 
 #[tauri::command]
-async fn mixer() -> Vec<Channel> {
-    mixer::channels()
+async fn player_volume(shell: State<'_, Shell>) -> Result<Option<Channel>, String> {
+    Ok(sound_of(&shell).and_then(|p| mixer::read(&p)))
 }
 
 #[tauri::command]
-async fn set_app_volume(id: String, level: u8) -> Result<(), String> {
-    mixer::set(&id, level).map_err(|e| e.to_string())
+async fn set_player_volume(shell: State<'_, Shell>, level: u8) -> Result<(), String> {
+    sound_of(&shell).map_or(Ok(()), |p| mixer::set(&p, level)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -712,7 +722,7 @@ pub fn run(guard_pid: u32) {
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, badges, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
-            dashboard, media_state, media_action, open_player, mixer, set_app_volume, set_volume, quick_state, set_quick,
+            dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
             desktop_items, desktop_menu, edit_desktop, load
         ])
         .setup(|app| {
