@@ -2,7 +2,7 @@
 //! У кожному запущеному дистрибутиві працює один читач: відповідає на запит, а без запитів сам завершується.
 //! Зупинений дистрибутив не будимо: перелік дає `wsl --list --running`.
 
-use crate::{sessions::Proc, util::log};
+use crate::{sessions::Proc, terminal, util::log};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
@@ -166,10 +166,18 @@ pub fn shutdown() -> bool {
     done
 }
 
+/// Свій термінал має лише сам Claude Code, у решти вивід перенаправлений.
+const STOP: &str = r#"for p in "$@"; do
+t=$(readlink "/proc/$p/fd/1")
+case $t in /dev/pts/*) printf %b "$0" > "$t";; esac
+done
+kill "$@"; sleep 2; kill -9 "$@""#;
+
 /// Просить процеси завершитися, а за дві секунди завершує тих, хто лишився.
 pub fn stop(distro: &str, pids: &[u32]) {
     let pids = pids.iter().map(u32::to_string);
-    let _ = wsl().args(["-d", distro, "--exec", "sh", "-c", r#"kill "$@"; sleep 2; kill -9 "$@""#, "sh"]).args(pids).stdin(Stdio::null()).stdout(Stdio::null()).status();
+    let reset = terminal::RESET.replace('\x1b', r"\0033").replace("\r\n", r"\r\n");
+    let _ = wsl().args(["-d", distro, "--exec", "sh", "-c", STOP, &reset]).args(pids).stdin(Stdio::null()).stdout(Stdio::null()).status();
 }
 
 /// Прибирає читачів, коли їх перестали питати.

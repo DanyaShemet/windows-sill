@@ -9,7 +9,7 @@ import { WidgetBody, type WidgetData } from './WidgetBody'
 
 const UNDO = 20
 const PANEL = { width: 300, height: 300, gap: 18 }
-const ICONS: Record<WidgetKind, IconName> = { clock: 'timer', music: 'music', cpu: 'display', memory: 'widgets', battery: 'battery', developer: 'bar' }
+const ICONS: Record<WidgetKind, IconName> = { clock: 'timer', music: 'music', cpu: 'display', memory: 'widgets', battery: 'battery', developer: 'gauge' }
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 export const frame = (w: Widget): CSSProperties => {

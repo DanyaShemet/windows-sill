@@ -76,7 +76,7 @@ impl Session {
         self.memory
     }
 
-    /// Сам Claude Code й усе, що він запустив.
+    /// Сам Claude Code, далі все, що він запустив.
     pub fn pids(&self) -> &[u32] {
         &self.pids
     }
@@ -227,7 +227,11 @@ pub fn group(place: Option<&str>, files: &str, procs: &[Proc], cpu: impl Fn(&Pro
                 cpu: (!used.is_empty()).then(|| used.iter().sum()),
                 memory: mine.iter().map(|p| p.memory).sum(),
                 parts: mine,
-                pids: pids.remove(&f.pid).unwrap_or_default(),
+                pids: {
+                    let mut all = pids.remove(&f.pid).unwrap_or_default();
+                    all.sort_by_key(|p| *p != f.pid);
+                    all
+                },
             }
         })
         .collect()

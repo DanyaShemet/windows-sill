@@ -23,6 +23,7 @@ mod sessions;
 mod settings;
 mod system;
 mod tasks;
+mod terminal;
 mod thumbnails;
 mod tray;
 mod update;

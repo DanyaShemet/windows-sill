@@ -6,6 +6,7 @@ use crate::{
     linux::{self, Memory},
     processes::{self, Process},
     sessions::{self, Proc, Session},
+    terminal,
 };
 use serde::Serialize;
 use std::{
@@ -296,22 +297,28 @@ fn with_windows() -> HashSet<u32> {
     out
 }
 
-/// Що завершувати у Windows. Програму з вікном, яку відкрив агент, не чіпаємо: у ній може бути незбережене. Sill теж.
+/// Що завершувати у Windows, за сесіями. Програму з вікном, яку відкрив агент, не чіпаємо: у ній може бути незбережене. Sill теж.
 /// Без такого процесу в списку його нащадки до сесії вже не належать.
-fn stoppable(mut procs: Vec<Proc>, shown: &HashSet<u32>, files: &str) -> Vec<u32> {
+fn stoppable(mut procs: Vec<Proc>, shown: &HashSet<u32>, files: &str) -> Vec<Vec<u32>> {
     procs.retain(|p| p.name.eq_ignore_ascii_case("claude") || !(shown.contains(&p.pid) || p.name.eq_ignore_ascii_case("sill")));
-    sessions::group(None, files, &procs, |_| None).iter().flat_map(|s| s.pids().to_vec()).collect()
+    sessions::group(None, files, &procs, |_| None).iter().map(|s| s.pids().to_vec()).collect()
 }
 
 /// Завершує всі сесії Claude Code. Розмови лишаються на диску, їх відкриває `claude --resume`.
 pub fn stop_sessions() {
     let Some(list) = processes::sample().map(|s| s.list) else { return };
     // Спершу Windows: WSL може відповідати довго.
-    for pid in stoppable(windows(&list), &with_windows(), &session_files()) {
-        unsafe {
-            if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-                let _ = TerminateProcess(process, 1);
-                let _ = CloseHandle(process);
+    for session in stoppable(windows(&list), &with_windows(), &session_files()) {
+        // До завершення: одразу після нього оболонка вже пише своє запрошення.
+        if let Some(claude) = session.first() {
+            terminal::restore(*claude);
+        }
+        for pid in session {
+            unsafe {
+                if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+                    let _ = TerminateProcess(process, 1);
+                    let _ = CloseHandle(process);
+                }
             }
         }
     }
@@ -358,7 +365,7 @@ mod tests {
     fn stopping_spares_apps_with_windows() {
         let proc = |pid: u32, parent: u32, name: &str| Proc { pid, parent, name: name.into(), start: pid.to_string(), ..Default::default() };
         let procs = vec![proc(1, 0, "claude"), proc(2, 1, "node"), proc(3, 1, "editor"), proc(4, 3, "helper"), proc(5, 1, "sill"), proc(6, 5, "msedgewebview2"), proc(9, 0, "claude")];
-        assert_eq!(stoppable(procs, &HashSet::from([1, 3]), r#"{"pid":1,"procStart":"1"}"#), [1, 2]);
+        assert_eq!(stoppable(procs, &HashSet::from([1, 3]), r#"{"pid":1,"procStart":"1"}"#), [[1, 2]]);
     }
 
     #[test]
