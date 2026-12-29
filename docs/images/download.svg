@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="68" viewBox="0 0 360 68" role="img" aria-label="Завантажити для Windows 11">
+  <rect width="360" height="68" rx="22" fill="#b9dc68"/>
+  <path d="M41 21v18m-8-7.500 8 8 8-8M31 47h20" fill="none" stroke="#1b2410" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="68" y="41" font-family="'Segoe UI',system-ui,-apple-system,Roboto,sans-serif" font-size="20" font-weight="600" fill="#1b2410" textLength="262" lengthAdjust="spacingAndGlyphs">Завантажити для Windows 11</text>
+</svg>

@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/images/hero.jpg" alt="Робочий стіл Windows 11 із Sill: годинник, острів, смуга, віджети й док на світлій темі Heath">
-</p>
+<h1 align="center">Sill</h1>
 
 <p align="center">
   Смуга, острів, док і віджети поверх звичайної Windows 11.<br>
@@ -8,10 +6,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DanyaShemet/windows-sill/releases/latest"><b>Завантажити</b></a> ·
-  <a href="#вимкнув-і-все-як-було">Чи безпечно</a> ·
-  <a href="NEXT.md">Що далі</a> ·
-  <a href="docs/architecture.md">Як влаштовано</a>
+  <a href="https://github.com/DanyaShemet/windows-sill/releases/latest"><img src="docs/images/download.svg" width="360" alt="Завантажити для Windows 11"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="Робочий стіл Windows 11 із Sill: годинник, острів, смуга, віджети й док на світлій темі Heath">
 </p>
 
 <table>
@@ -61,9 +60,9 @@
 - Якщо Sill впаде, окремий процес поверне Windows звичний вигляд.
 - Аварійна комбінація: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>.
 
-## Запуск
+## Перший запуск
 
-**[Завантажити інсталятор](https://github.com/DanyaShemet/windows-sill/releases/latest)**. Він без сертифіката видавця, тому SmartScreen попередить: «Докладніше» → «Усе одно запустити».
+Інсталятор без сертифіката видавця, тому SmartScreen попередить: «Докладніше» → «Усе одно запустити».
 
 Налаштування відкриває логотип Sill у смузі, вихід там само: «Restore Windows».
 
@@ -100,5 +99,7 @@ cd src-tauri && cargo test && cargo clippy --all-targets
 Структура й причини рішень: [docs/architecture.md](docs/architecture.md).
 
 </details>
+
+[Що далі](NEXT.md) · [Як влаштовано](docs/architecture.md)
 
 <sub>Знімки справжні. Живі шпалери належать їхнім авторам у Steam Workshop і до Sill не входять.</sub>
