@@ -73,6 +73,8 @@ pub struct Settings {
     pub widgets: bool,
     /// Клік по віджету CPU чи пам'яті відкриває монітор ресурсів.
     pub monitor: bool,
+    /// WSL, сесії Claude Code й MCP у моніторі ресурсів.
+    pub developer: bool,
     /// `None`, доки стіл не змінювали: розкладку підбирає інтерфейс під розмір екрана.
     pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
@@ -92,6 +94,7 @@ pub enum Kind {
     Cpu,
     Memory,
     Battery,
+    Developer,
 }
 
 /// Положення й розмір у клітинках сітки.
@@ -126,6 +129,7 @@ impl Default for Settings {
             icons_open: false,
             widgets: true,
             monitor: true,
+            developer: false,
             layout: None,
             tray_shown: Vec::new(),
             dock_wide: false,

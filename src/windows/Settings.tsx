@@ -141,6 +141,11 @@ export function Settings({ settings }: { settings: Values }) {
                 <Switch label={s.monitor} on={settings.monitor} onChange={(monitor) => change({ monitor })} />
               </Row>
             )}
+            {settings.widgets && settings.monitor && (
+              <Row icon="bar" name={s.developer} hint={s.developerHint}>
+                <Switch label={s.developer} on={settings.developer} onChange={(developer) => change({ developer })} />
+              </Row>
+            )}
             <Row icon="power" name={s.autostart} hint={s.autostartHint}>
               <Switch
                 label={s.autostart}

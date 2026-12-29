@@ -48,6 +48,7 @@ export interface Settings extends Look {
   iconsOpen: boolean
   widgets: boolean
   monitor: boolean
+  developer: boolean
   layout: Widget[] | null
   trayShown: string[]
   dockWide: boolean
@@ -55,7 +56,7 @@ export interface Settings extends Look {
   startGroups: Group[]
 }
 
-export type WidgetKind = 'clock' | 'music' | 'cpu' | 'memory' | 'battery'
+export type WidgetKind = 'clock' | 'music' | 'cpu' | 'memory' | 'battery' | 'developer'
 
 export interface Widget {
   id: number
@@ -192,6 +193,67 @@ export interface Usage {
   memory: number
 }
 
+/** `others`: пам'ять програм поза списком. */
+export interface TopUsage {
+  apps: Usage[]
+  others: number
+}
+
+export type MonitorView = UsageOrder | 'overview'
+
+/** Байти, `gpu` у відсотках. */
+export interface SystemDetail {
+  total: number
+  available: number
+  cached: number
+  compressed: number | null
+  committed: number
+  commit_limit: number
+  page_file: { used: number; total: number } | null
+  gpu: number | null
+}
+
+export interface Wsl {
+  /** Пам'ять комп'ютера, яку займає віртуальна машина. */
+  host: number
+  distros: string[]
+  linux: { total: number; used: number; cache: number; free: number; available: number; swap_used: number; swap_total: number; cpu: number | null } | null
+  config: { memory: string | null; swap: string | null; reclaim: string | null }
+}
+
+export type PartKind = 'agent' | 'mcp' | 'browser' | 'test' | 'other'
+
+export interface SessionPart {
+  kind: PartKind
+  name: string
+  count: number
+  cpu: number | null
+  memory: number
+}
+
+export interface Session {
+  id: string
+  /** Дистрибутив WSL. `null`: Windows. */
+  place: string | null
+  path: string
+  started: number | null
+  status: string | null
+  cpu: number | null
+  memory: number
+  parts: SessionPart[]
+}
+
+export interface Developer {
+  wsl: Wsl | null
+  sessions: Session[]
+}
+
+export interface Worktree {
+  path: string
+  repo: string
+  name: string
+}
+
 export interface Pane {
   x: number
   y: number
@@ -265,8 +327,11 @@ export const ipc = {
   quick: () => invoke<Quick>('quick_state'),
   setQuick: (toggle: QuickToggle, on: boolean) => invoke<void>('set_quick', { toggle, on }),
   load: () => invoke<Load>('load'),
-  showMonitor: (order: UsageOrder) => invoke<void>('show_monitor', { order }),
-  processes: (order: UsageOrder) => invoke<Usage[]>('processes', { order }),
+  showMonitor: (view: MonitorView) => invoke<void>('show_monitor', { view }),
+  systemDetail: () => invoke<SystemDetail | null>('system_detail'),
+  developer: () => invoke<Developer | null>('developer_state'),
+  worktrees: () => invoke<Worktree[]>('worktrees'),
+  processes: (order: UsageOrder) => invoke<TopUsage>('processes', { order }),
   desktopItems: () => invoke<DesktopItem[]>('desktop_items'),
   desktopMenu: (id: string) => invoke<void>('desktop_menu', { id }),
   editDesktop: (on: boolean) => invoke<void>('edit_desktop', { on }),

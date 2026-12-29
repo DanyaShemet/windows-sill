@@ -32,6 +32,11 @@ export function useLoad(on: boolean) {
   return { cpu, memory }
 }
 
+export const size = (bytes: number) => {
+  const mb = bytes / 1024 ** 2
+  return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`
+}
+
 export const percent = (value: number | undefined) => (value === undefined ? '–' : `${value}%`)
 
 export function Reeds({ values, count }: { values: number[]; count: number }) {

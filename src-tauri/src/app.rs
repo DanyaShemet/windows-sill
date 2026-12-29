@@ -4,6 +4,7 @@ use crate::{
     bars::{BarPlace, BarState, Bars, Listener, WIDGETS},
     glass::{self, Pane},
     desktop::{self, Item},
+    developer,
     guard, icons, keyboard,
     launcher::{self, Catalog, Page, Power},
     media::{self, Media},
@@ -566,15 +567,43 @@ async fn edit_desktop(app: AppHandle, on: bool) {
     }
 }
 
-#[tauri::command]
-async fn show_monitor(app: AppHandle, order: processes::Order) {
-    let _ = app.emit_to("monitor", "monitor-order", order);
-    let name = if order == processes::Order::Cpu { "cpu" } else { "memory" };
-    open_window(&app, "monitor", format!("index.html?order={name}"), "Resource monitor", (440.0, 700.0), (360.0, 420.0));
+/// З чого починає монітор ресурсів.
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+enum View {
+    Cpu,
+    Memory,
+    Overview,
 }
 
 #[tauri::command]
-async fn processes(order: processes::Order) -> Vec<processes::Usage> {
+async fn show_monitor(app: AppHandle, view: View) {
+    let _ = app.emit_to("monitor", "monitor-view", view);
+    let name = match view {
+        View::Cpu => "cpu",
+        View::Memory => "memory",
+        View::Overview => "overview",
+    };
+    open_window(&app, "monitor", format!("index.html?view={name}"), "Resource monitor", (440.0, 780.0), (380.0, 420.0));
+}
+
+#[tauri::command]
+async fn system_detail() -> Option<developer::Detail> {
+    developer::detail()
+}
+
+#[tauri::command]
+async fn developer_state() -> Option<developer::State> {
+    developer::read()
+}
+
+#[tauri::command]
+async fn worktrees() -> Vec<developer::Worktree> {
+    developer::worktrees()
+}
+
+#[tauri::command]
+async fn processes(order: processes::Order) -> processes::Top {
     processes::top(order)
 }
 
@@ -827,7 +856,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor
+            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");

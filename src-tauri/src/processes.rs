@@ -43,6 +43,13 @@ pub struct Usage {
     memory: u64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Top {
+    apps: Vec<Usage>,
+    /// Пам'ять програм, що не потрапили до списку.
+    others: u64,
+}
+
 /// Початок SYSTEM_PROCESS_INFORMATION. В офіційному описі ці поля сховані за Reserved.
 #[repr(C)]
 struct Raw {
@@ -61,22 +68,22 @@ struct Raw {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Process {
-    pid: u32,
-    parent: u32,
-    name: String,
-    created: i64,
+pub struct Process {
+    pub pid: u32,
+    pub parent: u32,
+    pub name: String,
+    pub created: i64,
     /// Одиниці по 100 нс.
-    time: i64,
-    memory: u64,
+    pub time: i64,
+    pub memory: u64,
 }
 
-struct Sample {
+pub struct Sample {
     at: Instant,
-    list: Vec<Process>,
+    pub list: Vec<Process>,
 }
 
-fn sample() -> Option<Sample> {
+pub fn sample() -> Option<Sample> {
     // Вирівнювання на 8 байтів, потрібне записам.
     let mut buf: Vec<u64> = vec![0; 64 * 1024];
     loop {
@@ -150,19 +157,19 @@ fn group(before: &[Process], now: &[Process], elapsed: Duration, cores: usize, k
     out.into_iter().map(|(id, (cpu, memory))| (id, cpu, memory)).collect()
 }
 
-pub fn top(order: Order) -> Vec<Usage> {
+pub fn top(order: Order) -> Top {
     static LAST: Mutex<Option<Sample>> = Mutex::new(None);
     static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap();
     let before = match last.take().filter(|s| s.at.elapsed() < FRESH) {
         Some(s) => s,
         None => {
-            let Some(s) = sample() else { return Vec::new() };
+            let Some(s) = sample() else { return Top::default() };
             thread::sleep(FIRST_SAMPLE);
             s
         }
     };
-    let Some(now) = sample() else { return Vec::new() };
+    let Some(now) = sample() else { return Top::default() };
     let cores = thread::available_parallelism().map_or(1, |n| n.get());
     let files: HashMap<u32, String> = now.list.iter().map(|p| (p.pid, file(p))).collect();
     let mut apps = group(&before.list, &now.list, now.at - before.at, cores, |p| files[&p.pid].clone());
@@ -172,6 +179,7 @@ pub fn top(order: Order) -> Vec<Usage> {
         Order::Cpu => b.1.total_cmp(&a.1),
         Order::Memory => b.2.cmp(&a.2),
     });
+    let others = apps.iter().skip(SHOWN).map(|a| a.2).sum();
     apps.truncate(SHOWN);
 
     unsafe {
@@ -179,12 +187,14 @@ pub fn top(order: Order) -> Vec<Usage> {
     }
     let mut known = KNOWN.lock().unwrap();
     let known = known.get_or_insert_default();
-    apps.into_iter()
+    let apps = apps
+        .into_iter()
         .map(|(id, cpu, memory)| {
             let (name, icon) = known.entry(id.clone()).or_insert_with(|| if Path::new(&id).is_absolute() { tasks::describe(&id) } else { (id.clone(), None) }).clone();
             Usage { id, name, icon, cpu, memory }
         })
-        .collect()
+        .collect();
+    Top { apps, others }
 }
 
 #[cfg(test)]

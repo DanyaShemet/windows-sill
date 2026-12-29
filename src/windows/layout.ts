@@ -19,6 +19,7 @@ export const SIZES: Record<WidgetKind, [number, number][]> = {
   cpu: [[2, 1], [2, 2], [4, 2]],
   memory: [[2, 1], [2, 2], [4, 2]],
   battery: [[4, 1], [5, 1], [6, 1]],
+  developer: [[3, 2], [4, 2], [5, 2]],
 }
 
 export const KINDS = Object.keys(SIZES) as WidgetKind[]

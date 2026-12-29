@@ -4,12 +4,12 @@ import { Range } from '../../components/Range'
 import { Segmented } from '../../components/Segmented'
 import { ipc, type Look, type Widget, type WidgetKind } from '../../ipc'
 import { t } from '../../strings'
-import { create, type Grid, inside, KINDS, LEFT, near, rectOf, settle, SIZES, STEP, TOP } from '../layout'
+import { create, type Grid, inside, LEFT, near, rectOf, settle, SIZES, STEP, TOP } from '../layout'
 import { WidgetBody, type WidgetData } from './WidgetBody'
 
 const UNDO = 20
 const PANEL = { width: 300, height: 300, gap: 18 }
-const ICONS: Record<WidgetKind, IconName> = { clock: 'timer', music: 'music', cpu: 'display', memory: 'widgets', battery: 'battery' }
+const ICONS: Record<WidgetKind, IconName> = { clock: 'timer', music: 'music', cpu: 'display', memory: 'widgets', battery: 'battery', developer: 'bar' }
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 export const frame = (w: Widget): CSSProperties => {
@@ -25,7 +25,7 @@ interface Drag {
   dy: number
 }
 
-export function Editor({ look, list, grid, data, onSave }: { look: Look; list: Widget[]; grid: Grid; data: WidgetData; onSave: (list: Widget[]) => void }) {
+export function Editor({ look, kinds, list, grid, data, onSave }: { look: Look; kinds: WidgetKind[]; list: Widget[]; grid: Grid; data: WidgetData; onSave: (list: Widget[]) => void }) {
   const [history, setHistory] = useState<Widget[][]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -221,7 +221,7 @@ export function Editor({ look, list, grid, data, onSave }: { look: Look; list: W
       )}
       <nav className="surface editor-bar" data-theme="dark" aria-label={d.edit}>
         <span className="editor-add">{d.add}</span>
-        {KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <button key={kind} type="button" className="hover" onClick={() => add(kind)}>
             <Icon name={ICONS[kind]} />
             {d.kinds[kind]}

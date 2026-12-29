@@ -1,16 +1,20 @@
 import { Component, type ReactNode, useEffect, useState } from 'react'
-import { ipc, type Settings } from '../ipc'
+import { ipc, type MonitorView, type Settings, type WidgetKind } from '../ipc'
 import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
+import { usePolled } from '../usePolled'
 import './Desktop.css'
 import { Editor, frame } from './desktop/Editor'
 import { IconPanel } from './desktop/IconPanel'
 import { WidgetBody } from './desktop/WidgetBody'
-import { fit, gridOf, initial } from './layout'
+import { fit, gridOf, initial, KINDS } from './layout'
 import { useLoad } from './useLoad'
 
 const closed = async () => false
+/** Заради кількості агентів Sill щоразу заходить у WSL, тому нечасто. */
+const AGENTS_EVERY = 30_000
+const VIEWS: Partial<Record<WidgetKind, MonitorView>> = { cpu: 'cpu', memory: 'memory', developer: 'overview' }
 
 /** Збій віджетів не забирає панель іконок, і навпаки. */
 class Module extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -37,15 +41,19 @@ function Widgets({ settings, editing, active }: { settings: Settings; editing: b
   const media = useBackendValue(ipc.media, 'media')
   // Доки невідомо, чи є батарея, початкову розкладку не скласти.
   const list = settings.layout ?? (system && initial(grid, !!system.battery, settings))
-  const load = useLoad(active && !!list?.some((w) => w.kind === 'cpu' || w.kind === 'memory'))
+  const has = (...kinds: WidgetKind[]) => active && !!list?.some((w) => kinds.includes(w.kind))
+  const developer = has('developer') && settings.developer
+  const load = useLoad(has('cpu', 'memory') || developer)
+  const agents = usePolled(ipc.developer, AGENTS_EVERY, developer)
   if (!list) return null
-  const shown = fit(list, grid)
-  const data = { media, battery: system?.battery ?? null, load, active }
-  if (editing) return <Editor look={settings} list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
+  const kinds = KINDS.filter((k) => k !== 'developer' || settings.developer)
+  const shown = fit(list.filter((w) => kinds.includes(w.kind)), grid)
+  const data = { media, battery: system?.battery ?? null, load, agents, active }
+  if (editing) return <Editor look={settings} kinds={kinds} list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
   return shown.map((w) => {
-    const usage = settings.monitor && (w.kind === 'cpu' || w.kind === 'memory') ? w.kind : undefined
+    const view = settings.monitor ? VIEWS[w.kind] : undefined
     return (
-      <div key={w.id} className="widget" data-usage={!!usage} style={frame(w)} title={usage && t.monitor.open} onClick={usage && (() => void ipc.showMonitor(usage))} onContextMenu={() => void ipc.editDesktop(true)}>
+      <div key={w.id} className="widget" data-usage={!!view} style={frame(w)} title={view && t.monitor.open} onClick={view && (() => void ipc.showMonitor(view))} onContextMenu={() => void ipc.editDesktop(true)}>
         <WidgetBody widget={w} data={data} />
       </div>
     )

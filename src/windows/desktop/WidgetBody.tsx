@@ -1,16 +1,17 @@
 import { Icon } from '../../components/Icon'
 import { Controls, Cover, PlayButton, useTicking } from '../../components/Player'
 import { Range } from '../../components/Range'
-import { ipc, type Media, type System, type Widget } from '../../ipc'
+import { type Developer, ipc, type Media, type System, type Widget } from '../../ipc'
 import { t } from '../../strings'
 import { formatLongDate, formatTime, useNow } from '../clock'
 import { clock, songPosition } from '../focus'
-import { percent, Reeds, type useLoad } from '../useLoad'
+import { percent, Reeds, size, type useLoad } from '../useLoad'
 
 export interface WidgetData {
   media: Media | null
   battery: System['battery']
   load: ReturnType<typeof useLoad>
+  agents: Developer | null
   /** Стіл видно. */
   active: boolean
 }
@@ -130,6 +131,25 @@ function Memory({ h, memory }: { h: number; memory: WidgetData['load']['memory']
   )
 }
 
+function Work({ load, agents }: { load: WidgetData['load']; agents: Developer | null }) {
+  const cells = [
+    [t.dashboard.memory, percent(load.memory?.share)],
+    [t.dashboard.cpu, percent(load.cpu.at(-1))],
+    [t.monitor.tabs.wsl, agents?.wsl ? size(agents.wsl.host) : '–'],
+    [t.monitor.agents, agents ? agents.sessions.length : '–'],
+  ]
+  return (
+    <div className="glass work" data-margin={12}>
+      {cells.map(([name, value]) => (
+        <div key={name}>
+          <span className="load-value num">{value}</span>
+          <span className="work-name">{name}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const CELLS = 20
 
 function Battery({ battery }: { battery: System['battery'] }) {
@@ -161,5 +181,7 @@ export function WidgetBody({ widget, data }: { widget: Widget; data: WidgetData 
       return <Memory h={widget.h} memory={data.load.memory} />
     case 'battery':
       return <Battery battery={data.battery} />
+    case 'developer':
+      return <Work load={data.load} agents={data.agents} />
   }
 }
