@@ -1,15 +1,23 @@
 import { expect, test } from 'vitest'
 import type { Settings } from './ipc'
-import { DEFAULT_LOOK, PRESETS, sameLook, saveTheme, withLook } from './look'
+import { DEFAULT_LOOK, ownWallpaper, PRESETS, sameLook, saveTheme, withLook } from './look'
 
 const widget = { id: 1, kind: 'clock', c: 0, r: 0, w: 3, h: 1, alpha: 10, radius: 5 } as const
 const settings = { ...DEFAULT_LOOK, layout: [widget] } as unknown as Settings
 
-test('theme without a wallpaper matches any', () => {
-  const now = { ...DEFAULT_LOOK, wallpaper: { kind: 'live', file: 'x' } as const }
-  expect(sameLook(DEFAULT_LOOK, now)).toBe(true)
-  expect(sameLook(PRESETS[0]!, now)).toBe(false)
-  expect(sameLook(PRESETS[0]!, PRESETS[0]!)).toBe(true)
+test('a preset matches only together with its wallpaper', () => {
+  expect(sameLook(PRESETS[0]!, { ...PRESETS[0]! })).toBe(true)
+  expect(sameLook(PRESETS[0]!, { ...PRESETS[0]!, wallpaper: { kind: 'live', file: 'x' } })).toBe(false)
+  expect(sameLook(PRESETS[0]!, { ...PRESETS[0]!, radius: 1 })).toBe(false)
+})
+
+test('own wallpaper outlives a preset', () => {
+  const live = { kind: 'live', file: 'C:\\x\\project.json' } as const
+  const chalk = { kind: 'picture', file: 'chalk.jpg' } as const
+  expect(ownWallpaper({ current: live, original: 'C:\\old.jpg' }, null)).toEqual(live)
+  expect(ownWallpaper({ current: chalk, original: 'C:\\old.jpg' }, live)).toEqual(live)
+  expect(ownWallpaper({ current: chalk, original: 'C:\\old.jpg' }, null)).toEqual({ kind: 'picture', file: 'C:\\old.jpg' })
+  expect(ownWallpaper({ current: chalk, original: null }, null)).toBeNull()
 })
 
 test('only the changed value reaches widgets', () => {

@@ -318,6 +318,27 @@
   margin-right: auto;
 }
 
+.section-first {
+  margin: 0;
+}
+
+.presets-hint {
+  margin: 0 0 14px;
+}
+
+/* Шість готових пресетів стають в один рядок. */
+.cards.presets {
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+}
+
+.adjust {
+  margin: 22px 0 14px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  font-size: 17px;
+  font-weight: 600;
+}
+
 .section-form {
   display: flex;
   gap: 8px;
@@ -464,7 +485,7 @@
 }
 
 /* Розміри всередині рахуються від ширини картки, як на екрані 1440 px. */
-.preview {
+.sample {
   position: relative;
   display: block;
   width: 100%;
@@ -473,7 +494,7 @@
   background: linear-gradient(160deg, var(--fill), var(--line));
 }
 
-.preview > img {
+.sample > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -481,16 +502,16 @@
   object-fit: cover;
 }
 
-.preview-desk {
+.sample-desk {
   position: absolute;
   inset: 0;
 }
 
-.preview-desk > * {
+.sample-desk > * {
   position: absolute;
 }
 
-.preview-time.clock-time {
+.sample-time.clock-time {
   left: 4cqw;
   top: 5cqw;
   margin: 0;
@@ -498,16 +519,16 @@
   color: var(--clock);
 }
 
-.preview-music,
-.preview-load,
-.preview-memory,
-.preview-dock {
+.sample-music,
+.sample-load,
+.sample-memory,
+.sample-dock {
   box-sizing: border-box;
   background: var(--glass);
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 
-.preview-music {
+.sample-music {
   right: 3cqw;
   top: 6cqw;
   width: 24cqw;
@@ -516,32 +537,32 @@
   padding: 1.4cqw;
 }
 
-.preview-music {
+.sample-music {
   display: grid;
   grid-template: 1fr 1fr / 8.2cqw 1fr;
   gap: 1.2cqw 1.6cqw;
 }
 
-.preview-music i {
+.sample-music i {
   grid-row: span 2;
   border-radius: calc(var(--r) * 0.6);
   background: var(--accent);
 }
 
-.preview-music b {
+.sample-music b {
   align-self: end;
   height: 1.3cqw;
   border-radius: 1cqw;
   background: var(--ink);
 }
 
-.preview-music b + b {
+.sample-music b + b {
   align-self: start;
   width: 60%;
   opacity: 0.45;
 }
 
-.preview-load {
+.sample-load {
   right: 15.6cqw;
   top: 18.2cqw;
   width: 11.4cqw;
@@ -553,26 +574,26 @@
   gap: 0.7cqw;
 }
 
-.preview-load i {
+.sample-load i {
   flex: 1;
   height: 40%;
   border-radius: 0.5cqw;
   background: var(--accent);
 }
 
-.preview-load i:nth-child(2) {
+.sample-load i:nth-child(2) {
   height: 75%;
 }
 
-.preview-load i:nth-child(3) {
+.sample-load i:nth-child(3) {
   height: 55%;
 }
 
-.preview-load i:nth-child(5) {
+.sample-load i:nth-child(5) {
   height: 90%;
 }
 
-.preview-memory {
+.sample-memory {
   right: 3cqw;
   top: 18.2cqw;
   width: 11.4cqw;
@@ -581,7 +602,7 @@
   background: linear-gradient(transparent 40%, color-mix(in srgb, var(--accent) 35%, transparent) 40%), var(--glass);
 }
 
-.preview-dock {
+.sample-dock {
   left: 50%;
   bottom: 2.6cqw;
   transform: translateX(-50%);
@@ -592,7 +613,7 @@
   gap: 1cqw;
 }
 
-.preview-dock > * {
+.sample-dock > * {
   width: 4cqw;
   height: 4cqw;
   border-radius: 1.2cqw;
@@ -600,7 +621,7 @@
   opacity: 0.5;
 }
 
-.preview-dock i {
+.sample-dock i {
   background: var(--accent);
   opacity: 1;
 }

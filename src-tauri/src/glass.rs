@@ -29,6 +29,7 @@ pub struct Pane {
     /// Місце навколо панелі для її тіні.
     margin: f32,
     blur: bool,
+    opacity: f32,
 }
 
 struct Glass {
@@ -92,6 +93,7 @@ pub fn set(hwnd: HWND, panes: &[Pane], scale: f32) -> Result<()> {
             visual.SetSize(Vector2 { x: width, y: height })?;
             visual.SetBrush(&glass.brush)?;
             visual.SetClip(&clip)?;
+            visual.SetOpacity(p.opacity)?;
             children.InsertAtTop(&visual)?;
         }
         Ok(())

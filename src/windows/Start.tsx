@@ -6,7 +6,7 @@ import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
 import { AppIcon } from './bar/Apps'
-import { byLetter, formatUsed, MAX_DOCK, moveToGroup, pick, searchApps } from './launcher'
+import { byLetter, formatUsed, isMain, MAX_DOCK, moveToGroup, pick, searchApps } from './launcher'
 import './Start.css'
 
 const RESULTS = 6
@@ -285,12 +285,12 @@ export function Start({ settings }: { settings: Settings }) {
             <h2 className="start-heading">{t.start.allApps}</h2>
           </div>
           <div className="start-list">
-            {byLetter(apps).map((g) => (
+            {byLetter(apps.filter(isMain)).map((g) => (
               <div key={g.letter} className="start-letter">
                 <h3>{g.letter}</h3>
                 <div>
                   {g.apps.map((app) => (
-                    <button key={app.id} type="button" className="start-row hover" data-nav title={app.name} onClick={() => launch(app)} onContextMenu={(e) => showMenu(e, app)}>
+                    <button key={app.id} type="button" className="start-row hover" data-nav onClick={() => launch(app)} onContextMenu={(e) => showMenu(e, app)}>
                       <AppIcon app={app} size={28} />
                       <span>{app.name}</span>
                     </button>

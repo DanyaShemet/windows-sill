@@ -3,12 +3,12 @@ import logo from '../assets/logo.svg'
 import { Icon, type IconName } from '../components/Icon'
 import { Switch } from '../components/Switch'
 import { currentWindow, ipc, type Library, type Look, type Settings as Values, type Wallpaper } from '../ipc'
-import { lookOf, withLook } from '../look'
+import { lookOf, ownWallpaper, same, withLook } from '../look'
 import { t } from '../strings'
 import { useGlass } from '../useGlass'
 import { Row } from './settings/Row'
 import { Themes } from './settings/Themes'
-import { same, Wallpapers } from './settings/Wallpapers'
+import { Wallpapers } from './settings/Wallpapers'
 import './Settings.css'
 
 type Tab = 'overview' | 'themes' | 'wallpapers'
@@ -61,6 +61,7 @@ export function Settings({ settings }: { settings: Values }) {
   }
   const change = (patch: Partial<Values>) => save({ ...latest.current, ...patch })
   const restyle = (patch: Partial<Look>, more: Partial<Values> = {}) => save({ ...withLook(latest.current, patch), ...more })
+  const own = library && ownWallpaper(library, settings.ownWallpaper)
   const setWallpaper = async (wallpaper: Wallpaper) => {
     try {
       await ipc.setWallpaper(wallpaper)
@@ -74,14 +75,14 @@ export function Settings({ settings }: { settings: Values }) {
   const pickWallpaper = async (wallpaper: Wallpaper) => {
     if (!(await setWallpaper(wallpaper))) return
     const accent = latest.current.accentFollows ? (await ipc.wallpaperColours(wallpaper.file))[0] : undefined
-    restyle({ wallpaper, ...(accent && { accent }) })
+    restyle({ wallpaper, ...(accent && { accent }) }, own ? { ownWallpaper: own } : {})
   }
   const follow = async (accentFollows: boolean) => {
     const accent = accentFollows && library ? (await ipc.wallpaperColours(library.current.file))[0] : undefined
     restyle(accent ? { accent } : {}, { accentFollows })
   }
   /** Колір, вибраний руками чи разом із темою, важливіший за колір шпалери. */
-  const pickLook = (patch: Partial<Look>) => restyle(patch, patch.accent === undefined ? {} : { accentFollows: false })
+  const pickLook = (patch: Partial<Look>) => restyle(patch, { ...(patch.accent !== undefined && { accentFollows: false }), ...(patch.wallpaper && own && { ownWallpaper: own }) })
   const pickTheme = async (theme: Look) => {
     const { wallpaper, ...look } = lookOf(theme)
     const ready = !wallpaper || same(wallpaper, library?.current ?? null) || (await setWallpaper(wallpaper))
@@ -147,7 +148,9 @@ export function Settings({ settings }: { settings: Values }) {
             <p className="settings-note">{s.restoreHint}</p>
           </>
         ) : tab === 'themes' ? (
-          <Themes settings={settings} wallpaper={library?.current.file ?? ''} onLook={pickLook} onTheme={(x) => void pickTheme(x)} onThemes={(themes) => change({ themes })} />
+          library && (
+            <Themes settings={settings} wallpaper={library.current} own={own} onLook={pickLook} onTheme={(x) => void pickTheme(x)} onThemes={(themes) => change({ themes })} />
+          )
         ) : (
           library && (
             <Wallpapers settings={settings} library={library} onPick={(w) => void pickWallpaper(w)} onReload={reload} onAccent={(accent) => pickLook({ accent })} onFollow={(on) => void follow(on)} />

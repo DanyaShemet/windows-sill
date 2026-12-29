@@ -41,6 +41,8 @@ export interface Library {
 export interface Settings extends Look {
   themes: Theme[]
   accentFollows: boolean
+  /** Остання шпалера, яка не з набору Sill. */
+  ownWallpaper: Wallpaper | null
   panels: boolean
   iconsOpen: boolean
   widgets: boolean
@@ -185,6 +187,7 @@ export interface Pane {
   radius: number
   margin: number
   blur: boolean
+  opacity: number
 }
 
 export interface Slot {

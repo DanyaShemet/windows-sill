@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { ClockFont, Look, Settings, Theme } from './ipc'
+import type { ClockFont, Library, Look, Settings, Theme, Wallpaper } from './ipc'
 
 /** Насичені для світлої теми й світлі для темної: відтінок беремо звідси, а яскравість під тему підбирає tokens.css. */
 export const ACCENTS = ['#47632F', '#24564F', '#2C5670', '#6D4E7A', '#94452F', '#3A3D3C']
@@ -24,10 +24,16 @@ export const lookOf = ({ appearance, blur, accent, clockFont, transparency, radi
   appearance, blur, accent, clockFont, transparency, radius, wallpaper,
 })
 
-/** Тема без власної шпалери підходить до будь-якої. */
-export function sameLook(theme: Look, now: Look): boolean {
-  const wallpaper = theme.wallpaper ?? now.wallpaper
-  return JSON.stringify(lookOf({ ...theme, wallpaper })) === JSON.stringify(lookOf(now))
+export const same = (a: Wallpaper | null, b: Wallpaper | null) => !!a && !!b && a.kind === b.kind && a.file.toLowerCase() === b.file.toLowerCase()
+
+export function sameLook(a: Look, b: Look): boolean {
+  return same(a.wallpaper, b.wallpaper) && JSON.stringify(lookOf({ ...a, wallpaper: null })) === JSON.stringify(lookOf({ ...b, wallpaper: null }))
+}
+
+/** Шпалера людини, а не з набору Sill: теперішня або та, що була до пресета. */
+export function ownWallpaper({ current, original }: Pick<Library, 'current' | 'original'>, saved: Wallpaper | null): Wallpaper | null {
+  if (current.file && !PICTURES.includes(current.file)) return current
+  return saved ?? (original ? { kind: 'picture', file: original } : null)
 }
 
 /** Прозорість і заокруглення теми отримують усі віджети, навіть налаштовані окремо. */

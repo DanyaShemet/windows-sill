@@ -7,14 +7,16 @@ const PANES = '.glass, .surface, .dock-edge, .bare'
 function measure(): Pane[] {
   return [...document.querySelectorAll<HTMLElement>(PANES)].map((el) => {
     const r = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
     return {
       x: r.x,
       y: r.y,
       width: r.width,
       height: r.height,
-      radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0,
+      radius: parseFloat(style.borderTopLeftRadius) || 0,
       margin: Number(el.dataset.margin ?? 0),
       blur: el.classList.contains('glass'),
+      opacity: Number(style.opacity),
     }
   })
 }

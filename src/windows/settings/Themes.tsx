@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon'
 import { Range } from '../../components/Range'
 import { Segmented } from '../../components/Segmented'
 import { Switch } from '../../components/Switch'
-import type { Look, Settings, Theme } from '../../ipc'
+import type { Look, Settings, Theme, Wallpaper } from '../../ipc'
 import { ACCENTS, CLOCK_FONTS, DEFAULT_LOOK, PRESETS, sameLook, saveTheme } from '../../look'
 import { t } from '../../strings'
 import { Row } from './Row'
@@ -30,10 +30,11 @@ function CustomAccent({ value, on, onPick }: { value: string; on: boolean; onPic
   )
 }
 
-export function Themes({ settings, wallpaper, onLook, onTheme, onThemes }: {
+export function Themes({ settings, wallpaper, own, onLook, onTheme, onThemes }: {
   settings: Settings
-  /** Файл поточної шпалери. */
-  wallpaper: string
+  /** Поточна шпалера. */
+  wallpaper: Wallpaper
+  own: Wallpaper | null
   onLook: (patch: Partial<Look>) => void
   onTheme: (look: Look) => void
   onThemes: (themes: Theme[]) => void
@@ -63,35 +64,62 @@ export function Themes({ settings, wallpaper, onLook, onTheme, onThemes }: {
     </div>
   )
 
-  const card = (theme: Theme, own: boolean) => (
-    <div key={`${own}-${theme.name}`} className="card" data-on={sameLook(theme, settings)}>
-      <button type="button" className="card-pick" aria-pressed={sameLook(theme, settings)} onClick={() => onTheme(theme)}>
-        <span className="card-image">
-          <ThemePreview look={theme} wallpaper={theme.wallpaper?.file ?? wallpaper} />
-        </span>
-        <span className="card-name">{theme.name}</span>
-      </button>
-      {own && (
-        <button type="button" className="card-remove" aria-label={s.remove(theme.name)} title={s.remove(theme.name)} onClick={() => onThemes(settings.themes.filter((x) => x.name !== theme.name))}>
-          <Icon name="close" size={14} />
+  const now = { ...settings, wallpaper }
+  const card = (preset: Theme, mine: boolean) => {
+    const theme = { ...preset, wallpaper: preset.wallpaper ?? own }
+    const on = sameLook(theme, now)
+    return (
+      <div key={`${mine}-${theme.name}`} className="card" data-on={on}>
+        <button type="button" className="card-pick" aria-pressed={on} title={theme.name} onClick={() => onTheme(theme)}>
+          <span className="card-image">
+            <ThemePreview look={theme} wallpaper={theme.wallpaper?.file ?? ''} />
+          </span>
+          <span className="card-name">{theme.name}</span>
         </button>
-      )}
-    </div>
-  )
+        {mine && (
+          <button type="button" className="card-remove" aria-label={s.remove(theme.name)} title={s.remove(theme.name)} onClick={() => onThemes(settings.themes.filter((x) => x.name !== theme.name))}>
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </div>
+    )
+  }
 
   const save = (e: FormEvent) => {
     e.preventDefault()
     const title = name?.trim()
     if (!title) return
-    onThemes(saveTheme(settings.themes, title, settings))
+    onThemes(saveTheme(settings.themes, title, now))
     setName(null)
   }
 
   return (
     <>
+      <div className="section section-first">
+        <h2>{s.presets}</h2>
+        {name === null ? (
+          <button type="button" className="settings-button hover" onClick={() => setName(s.mine(settings.themes.length + 1))}>
+            {s.save}
+          </button>
+        ) : (
+          <form className="section-form" onSubmit={save}>
+            <input className="field" aria-label={s.name} value={name} maxLength={40} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setName(null)} />
+            <button type="submit" className="settings-button settings-main-button" disabled={!name.trim()}>
+              {s.saveShort}
+            </button>
+          </form>
+        )}
+      </div>
+      <p className="settings-hint presets-hint">{s.presetsHint}</p>
+      <div className="cards presets">
+        {card({ name: s.plain, ...DEFAULT_LOOK }, false)}
+        {PRESETS.map((x) => card(x, false))}
+        {settings.themes.map((x) => card(x, true))}
+      </div>
+      <h2 className="adjust">{s.adjust}</h2>
       <div className="split">
         <div className="hero">
-          <ThemePreview look={look} wallpaper={wallpaper} large />
+          <ThemePreview look={look} wallpaper={wallpaper.file} large />
         </div>
         <div className="theme-tools">
           <Segmented
@@ -131,26 +159,6 @@ export function Themes({ settings, wallpaper, onLook, onTheme, onThemes }: {
       <Row icon="blur" name={s.blur} hint={s.blurHint}>
         <Switch label={s.blur} on={settings.blur} onChange={(blur) => onLook({ blur })} />
       </Row>
-      <div className="section">
-        <h2>{s.saved}</h2>
-        {name === null ? (
-          <button type="button" className="settings-button hover" onClick={() => setName(s.mine(settings.themes.length + 1))}>
-            {s.save}
-          </button>
-        ) : (
-          <form className="section-form" onSubmit={save}>
-            <input className="field" aria-label={s.name} value={name} maxLength={40} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setName(null)} />
-            <button type="submit" className="settings-button settings-main-button" disabled={!name.trim()}>
-              {s.saveShort}
-            </button>
-          </form>
-        )}
-      </div>
-      <div className="cards">
-        {card({ name: s.plain, ...DEFAULT_LOOK }, false)}
-        {PRESETS.map((x) => card(x, false))}
-        {settings.themes.map((x) => card(x, true))}
-      </div>
     </>
   )
 }

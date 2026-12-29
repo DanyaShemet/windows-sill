@@ -61,6 +61,8 @@ pub struct Settings {
     pub themes: Vec<Theme>,
     /// Акцент змінюється разом зі шпалерою.
     pub accent_follows: bool,
+    /// Остання шпалера, яка не з набору Sill: її повертає пресет «My wallpaper».
+    pub own_wallpaper: Option<Wallpaper>,
     /// Без смуги немає трея й годинника, тому острів і док працюють лише разом із нею.
     /// Усе, що замінює звичний вигляд Windows: смуга, острів, док із «Пуском», панель іконок.
     pub panels: bool,
@@ -114,6 +116,7 @@ impl Default for Settings {
             look: Look::default(),
             themes: Vec::new(),
             accent_follows: false,
+            own_wallpaper: None,
             panels: true,
             icons_open: false,
             widgets: true,

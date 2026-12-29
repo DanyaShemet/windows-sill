@@ -283,25 +283,43 @@ fn sync_overlays(app: &AppHandle) {
 }
 
 /// «Пуск» і дашборд: вікна, що відкриваються кнопкою.
+/// Довше за згасання меню в Start.css і коротше за REOPEN.
+const FADE: Duration = Duration::from_millis(180);
+const REOPEN: Duration = Duration::from_millis(250);
+
+fn just_hidden(app: &AppHandle, label: &str) -> bool {
+    app.state::<Shell>().hidden.lock().unwrap().get(label).is_some_and(|t| t.elapsed() < REOPEN)
+}
+
 fn hide_flyout(app: &AppHandle, label: &str) {
     let Some(w) = app.get_webview_window(label) else { return };
     if !w.is_visible().unwrap_or(false) || matches!(label, "dock" | "island" | "desktop") {
         return;
     }
-    let _ = w.hide();
+    if just_hidden(app, label) {
+        return;
+    }
     app.state::<Shell>().hidden.lock().unwrap().insert(label.into(), Instant::now());
     let _ = app.emit(&format!("{label}-open"), false);
+    if label != "start" {
+        let _ = w.hide();
+        return;
+    }
+    // Меню має згаснути до того, як вікно зникне: наступний показ починається з останнього кадру.
+    thread::spawn(move || {
+        thread::sleep(FADE);
+        let _ = w.hide();
+    });
 }
 
 fn toggle_flyout(app: &AppHandle, label: &str) {
     let Some(w) = app.get_webview_window(label) else { return };
-    if w.is_visible().unwrap_or(false) {
-        hide_flyout(app, label);
+    // Клік по кнопці спершу забирає фокус і ховає вікно: вдруге відкривати його не треба.
+    if just_hidden(app, label) {
         return;
     }
-    // Клік по кнопці спершу забирає фокус і ховає вікно: вдруге відкривати його не треба.
-    let just_hidden = app.state::<Shell>().hidden.lock().unwrap().get(label).is_some_and(|t| t.elapsed() < Duration::from_millis(250));
-    if just_hidden {
+    if w.is_visible().unwrap_or(false) {
+        hide_flyout(app, label);
         return;
     }
     let _ = app.emit(&format!("{label}-open"), true);

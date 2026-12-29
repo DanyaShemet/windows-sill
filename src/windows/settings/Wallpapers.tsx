@@ -4,13 +4,11 @@ import { Round } from '../../components/Player'
 import { Segmented } from '../../components/Segmented'
 import { Switch } from '../../components/Switch'
 import { ipc, type Library, type Settings, type Wallpaper, wallpaperUrl } from '../../ipc'
-import { PICTURES } from '../../look'
+import { PICTURES, same } from '../../look'
 import { t } from '../../strings'
 import { Row } from './Row'
 
 const s = t.wallpapers
-
-export const same = (a: Wallpaper | null, b: Wallpaper | null) => !!a && !!b && a.kind === b.kind && a.file.toLowerCase() === b.file.toLowerCase()
 
 const fileName = (path: string) => path.slice(path.lastIndexOf('\\') + 1)
 
