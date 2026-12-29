@@ -1,12 +1,13 @@
+/* Яскравість акценту стала, від вибраного кольору береться відтінок: текст на ньому завжди читається. */
 /* Дизайн-токени Sill, джерело: design/tokens.css. Шрифт Onest вбудований у застосунок. */
 [data-theme="light"] {
-  --glass:rgba(250,249,244,.66);
+  --glass:color-mix(in srgb, var(--solid) var(--opacity, 66%), transparent);
   --solid:#F6F5F0;
   --ink:#1C221D;
   --ink2:#465047;
   --line:rgba(28,34,29,.12);
   --fill:rgba(28,34,29,.08);
-  --accent:#47632F;
+  --accent:oklch(from var(--seed, #47632F) 0.46 min(c, 0.13) h);
   --on:#FFFFFF;
   --clock:#262E2A;
   --edge:rgba(255,255,255,.55);
@@ -15,14 +16,14 @@
 }
 
 [data-theme="dark"] {
-  --glass:rgba(30,34,34,.74);
+  --glass:color-mix(in srgb, var(--solid) var(--opacity, 66%), transparent);
   --solid:#1F2424;
   --ink:#F2F1EA;
   --ink2:#BFC4BA;
   --line:rgba(255,255,255,.12);
   --fill:rgba(255,255,255,.10);
-  --accent:#E8D48E;
-  --on:#26240F;
+  --accent:oklch(from var(--seed, #E8D48E) 0.87 min(c, 0.11) h);
+  --on:oklch(from var(--seed, #E8D48E) 0.25 min(c, 0.04) h);
   --clock:#F2F1EA;
   --edge:rgba(255,255,255,.14);
   --pane:rgba(23,27,27,.84);
@@ -42,9 +43,3 @@
   --ease-out: cubic-bezier(.2, .9, .25, 1);
 }
 
-/* Theme presets: accent, clock font, transparency %, blur px, widget radius px
-   Heath           day      light  #47632F  Onest      34  30  26
-   Heath at night  night    dark   #E8D48E  Onest      38  30  26
-   Harbour         harbour  light  #2C5670  Literata   28  36  14
-   Kelp            kelp     dark   #C9DDB8  Unbounded  46  24  34
-   Chalk           chalk    light  #3A3D3C  Onest      20  40   8  */

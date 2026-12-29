@@ -58,13 +58,17 @@ fn store(width: u32, height: u32, rgba: &[u8], keep: bool) -> Option<String> {
     let id = format!("{:016x}", hash.finish());
     let mut store = STORE.lock().unwrap();
     if !store.png.contains_key(&id) {
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.write_header().ok()?.write_image_data(rgba).ok()?;
-        store.insert(id.clone(), out, keep);
+        store.insert(id.clone(), encode(width, height, rgba)?, keep);
     }
     Some(id)
+}
+
+pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.write_header().ok()?.write_image_data(rgba).ok()?;
+    Some(out)
 }
 
 fn header(width: i32, height: i32) -> BITMAPINFO {
@@ -152,9 +156,15 @@ pub fn from_icon(icon: HICON, keep: bool) -> Option<String> {
 
 /// Іконка, яку для файлу або програми показує сама Windows.
 pub fn from_item(item: &IShellItem) -> Option<String> {
+    let (w, h, rgba) = pixels(item, APP_ICON, SIIGBF_ICONONLY)?;
+    store(w, h, &rgba, true)
+}
+
+/// Іконка або мініатюра файлу: ширина, висота, RGBA.
+pub fn pixels(item: &IShellItem, size: i32, flags: SIIGBF) -> Option<(u32, u32, Vec<u8>)> {
     use windows::core::Interface;
     unsafe {
-        let bitmap = item.cast::<IShellItemImageFactory>().ok()?.GetImage(SIZE { cx: APP_ICON, cy: APP_ICON }, SIIGBF_ICONONLY).ok()?;
+        let bitmap = item.cast::<IShellItemImageFactory>().ok()?.GetImage(SIZE { cx: size, cy: size }, flags).ok()?;
         let mut size = BITMAP::default();
         GetObjectW(bitmap.into(), size_of::<BITMAP>() as i32, Some(&raw mut size as *mut _));
         let (w, h) = (size.bmWidth, size.bmHeight);
@@ -166,8 +176,7 @@ pub fn from_item(item: &IShellItem) -> Option<String> {
         if lines == 0 {
             return None;
         }
-        let rgba: Vec<u8> = pixels.as_chunks::<4>().0.iter().flat_map(|p| straight(*p)).collect();
-        store(w as u32, h as u32, &rgba, true)
+        Some((w as u32, h as u32, pixels.as_chunks::<4>().0.iter().flat_map(|p| straight(*p)).collect()))
     }
 }
 

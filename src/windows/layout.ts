@@ -1,4 +1,4 @@
-import type { Widget, WidgetKind } from '../ipc'
+import type { Look, Widget, WidgetKind } from '../ipc'
 
 export const CELL = 72
 export const STEP = 88
@@ -80,14 +80,14 @@ export function fit(list: Widget[], g: Grid): Widget[] {
   return placed
 }
 
-export const create = (id: number, kind: WidgetKind, size: number, c: number, r: number): Widget => {
+export const create = (id: number, kind: WidgetKind, size: number, c: number, r: number, look: Pick<Look, 'transparency' | 'radius'>): Widget => {
   const [w, h] = SIZES[kind][size]!
-  return { id, kind, c, r, w, h, alpha: 38, radius: 26 }
+  return { id, kind, c, r, w, h, alpha: look.transparency, radius: look.radius }
 }
 
-export function initial(g: Grid, battery: boolean): Widget[] {
+export function initial(g: Grid, battery: boolean, look: Pick<Look, 'transparency' | 'radius'>): Widget[] {
   const c = g.cols - 4
-  const list = [create(1, 'clock', 2, 0, 0), create(2, 'music', 1, c, 0), create(3, 'cpu', 1, c, 2), create(4, 'memory', 1, c + 2, 2)]
-  if (battery) list.push(create(5, 'battery', 0, c, 4))
+  const list = [create(1, 'clock', 2, 0, 0, look), create(2, 'music', 1, c, 0, look), create(3, 'cpu', 1, c, 2, look), create(4, 'memory', 1, c + 2, 2, look)]
+  if (battery) list.push(create(5, 'battery', 0, c, 4, look))
   return fit(list, g)
 }

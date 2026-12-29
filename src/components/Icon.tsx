@@ -31,6 +31,13 @@ const ICONS = {
   undo: <path d="M8.5 5L4.5 9l4 4M5 9h9a5 5 0 0 1 0 10h-4" />,
   min: <path d="M6 12h12" />,
   max: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  plus: <path d="M12 5.5v13M5.5 12h13" />,
+  picture: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="3" />
+      <path d="M4 16l4.5-4.5 4 4 3-2.5 4.5 4M15.5 9h.01" />
+    </>
+  ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
   chevron: <path d="M14.5 6.5L9 12l5.5 5.5" />,
   mic: (

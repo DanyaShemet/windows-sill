@@ -25,10 +25,17 @@
 
 .clock-time {
   margin-left: -0.05em;
+  font-family: var(--clock-font), var(--font);
   font-size: 176px;
   font-weight: 300;
   letter-spacing: -0.06em;
   line-height: 1;
+}
+
+/* Unbounded значно ширший за інші. */
+[data-clock='Unbounded'] .clock-time {
+  font-weight: 200;
+  zoom: 0.72;
 }
 
 .clock-date {

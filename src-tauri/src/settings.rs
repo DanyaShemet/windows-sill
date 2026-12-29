@@ -1,4 +1,7 @@
-use crate::util::{log, write_atomic};
+use crate::{
+    util::{log, write_atomic},
+    wallpaper::Wallpaper,
+};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
@@ -11,14 +14,56 @@ pub enum Appearance {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum ClockFont {
+    #[default]
+    Onest,
+    Literata,
+    Unbounded,
+}
+
+/// Усе, що зберігає тема.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Look {
+    pub appearance: Appearance,
+    pub blur: bool,
+    /// `#rrggbb`. `None`: власний колір світлої або темної теми.
+    pub accent: Option<String>,
+    pub clock_font: ClockFont,
+    /// Прозорість панелей і віджетів, відсотки.
+    pub transparency: u8,
+    /// Заокруглення віджетів, пікселі.
+    pub radius: u8,
+    /// `None`, доки шпалер не вибрали в Sill.
+    pub wallpaper: Option<Wallpaper>,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self { appearance: Appearance::System, blur: true, accent: None, clock_font: ClockFont::Onest, transparency: 34, radius: 26, wallpaper: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Theme {
+    pub name: String,
+    #[serde(flatten)]
+    pub look: Look,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    #[serde(flatten)]
+    pub look: Look,
+    /// Теми, які зберегла людина.
+    pub themes: Vec<Theme>,
+    /// Акцент змінюється разом зі шпалерою.
+    pub accent_follows: bool,
     /// Без смуги немає трея й годинника, тому острів і док працюють лише разом із нею.
     /// Усе, що замінює звичний вигляд Windows: смуга, острів, док із «Пуском», панель іконок.
     pub panels: bool,
-    pub appearance: Appearance,
-    pub blur: bool,
     /// Панель іконок не ховається.
     pub icons_open: bool,
     pub widgets: bool,
@@ -66,7 +111,18 @@ pub struct Group {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            panels: true, appearance: Appearance::System, blur: true, icons_open: false, widgets: true, layout: None, tray_shown: Vec::new(), dock_wide: false, dock_pins: None, start_groups: Vec::new() }
+            look: Look::default(),
+            themes: Vec::new(),
+            accent_follows: false,
+            panels: true,
+            icons_open: false,
+            widgets: true,
+            layout: None,
+            tray_shown: Vec::new(),
+            dock_wide: false,
+            dock_pins: None,
+            start_groups: Vec::new(),
+        }
     }
 }
 
@@ -100,14 +156,15 @@ mod tests {
     #[test]
     fn missing_fields_use_defaults() {
         let path = temp("partial");
-        fs::write(&path, r#"{"panels":false,"unknown":1}"#).unwrap();
-        assert_eq!(load(&path), Settings { panels: false, ..Default::default() });
+        fs::write(&path, r#"{"panels":false,"appearance":"dark","unknown":1}"#).unwrap();
+        assert_eq!(load(&path), Settings { panels: false, look: Look { appearance: Appearance::Dark, ..Default::default() }, ..Default::default() });
     }
 
     #[test]
     fn round_trip() {
         let path = temp("round");
-        let s = Settings { panels: false, appearance: Appearance::Dark, ..Default::default() };
+        let look = Look { blur: false, accent: Some("#2c5670".into()), wallpaper: Some(Wallpaper::Picture("day.jpg".into())), ..Default::default() };
+        let s = Settings { panels: false, themes: vec![Theme { name: "Mine".into(), look: look.clone() }], look, ..Default::default() };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
     }

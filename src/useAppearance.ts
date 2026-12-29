@@ -1,17 +1,20 @@
 import { useLayoutEffect } from 'react'
-import type { Settings } from './ipc'
+import type { Look } from './ipc'
+import { DEFAULT_LOOK, isDark, lookStyle } from './look'
 
-export function useAppearance(settings: Settings | null) {
-  const appearance = settings?.appearance ?? 'system'
-  const blur = settings?.blur ?? true
+export function useAppearance(look: Look | null) {
   useLayoutEffect(() => {
-    const dark = matchMedia('(prefers-color-scheme: dark)')
+    const now = look ?? DEFAULT_LOOK
+    const root = document.documentElement
+    const system = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      document.documentElement.dataset.theme = appearance === 'system' ? (dark.matches ? 'dark' : 'light') : appearance
+      root.dataset.theme = isDark(now) ? 'dark' : 'light'
     }
-    document.documentElement.dataset.blur = blur ? 'on' : 'off'
+    root.dataset.blur = now.blur ? 'on' : 'off'
+    root.dataset.clock = now.clockFont
+    for (const [name, value] of Object.entries(lookStyle(now))) root.style.setProperty(name, value)
     apply()
-    dark.addEventListener('change', apply)
-    return () => dark.removeEventListener('change', apply)
-  }, [appearance, blur])
+    system.addEventListener('change', apply)
+    return () => system.removeEventListener('change', apply)
+  }, [look])
 }

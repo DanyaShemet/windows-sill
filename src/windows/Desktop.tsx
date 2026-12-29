@@ -35,12 +35,12 @@ function Widgets({ settings, editing, active }: { settings: Settings; editing: b
   const system = useBackendValue(ipc.system, 'system')
   const media = useBackendValue(ipc.media, 'media')
   // Доки невідомо, чи є батарея, початкову розкладку не скласти.
-  const list = settings.layout ?? (system && initial(grid, !!system.battery))
+  const list = settings.layout ?? (system && initial(grid, !!system.battery, settings))
   const load = useLoad(active && !!list?.some((w) => w.kind === 'cpu' || w.kind === 'memory'))
   if (!list) return null
   const shown = fit(list, grid)
   const data = { media, battery: system?.battery ?? null, load, active }
-  if (editing) return <Editor list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
+  if (editing) return <Editor look={settings} list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
   return shown.map((w) => (
     <div key={w.id} className="widget" style={frame(w)} onContextMenu={() => void ipc.editDesktop(true)}>
       <WidgetBody widget={w} data={data} />

@@ -3,13 +3,48 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 export type Appearance = 'system' | 'light' | 'dark'
 
-export interface Settings {
+export type ClockFont = 'Onest' | 'Literata' | 'Unbounded'
+
+/** Для живої шпалери `file` є шляхом до project.json, для картинки шляхом або назвою вбудованої. */
+export interface Wallpaper {
+  kind: 'live' | 'picture'
+  file: string
+}
+
+/** Усе, що зберігає тема. */
+export interface Look {
+  appearance: Appearance
+  blur: boolean
+  /** `#rrggbb`. `null`: власний колір світлої або темної теми. */
+  accent: string | null
+  clockFont: ClockFont
+  transparency: number
+  radius: number
+  wallpaper: Wallpaper | null
+}
+
+export interface Theme extends Look {
+  name: string
+}
+
+export interface Library {
+  installed: boolean
+  running: boolean
+  paused: boolean
+  muted: boolean
+  items: { file: string; title: string; kind: string }[]
+  current: Wallpaper
+  /** Картинка Windows до першої зміни із Sill. */
+  original: string | null
+}
+
+export interface Settings extends Look {
+  themes: Theme[]
+  accentFollows: boolean
   panels: boolean
   iconsOpen: boolean
   widgets: boolean
   layout: Widget[] | null
-  appearance: Appearance
-  blur: boolean
   trayShown: string[]
   dockWide: boolean
   dockPins: string[] | null
@@ -165,6 +200,7 @@ export type Press = 'left' | 'double' | 'right'
 export const currentWindow = getCurrentWebviewWindow()
 
 export const iconUrl = (id: string) => convertFileSrc(id, 'icon')
+export const wallpaperUrl = (file: string, size: number) => `${convertFileSrc('', 'wallpaper')}?${new URLSearchParams({ file, size: String(size) })}`
 
 export const ipc = {
   getSettings: () => invoke<Settings>('get_settings'),
@@ -197,6 +233,11 @@ export const ipc = {
   media: () => invoke<Media | null>('media_state'),
   openPlayer: () => invoke<void>('open_player'),
   mediaAction: (action: MediaAction) => invoke<void>('media_action', { action }),
+  wallpapers: () => invoke<Library>('wallpapers'),
+  setWallpaper: (wallpaper: Wallpaper) => invoke<void>('set_wallpaper', { wallpaper }),
+  wallpaperColours: (file: string) => invoke<string[]>('wallpaper_colours', { file }),
+  controlWallpaper: (control: 'open' | 'pause' | 'play' | 'mute' | 'unmute') => invoke<void>('control_wallpaper', { control }),
+  pickPicture: () => invoke<string | null>('pick_picture'),
   /** Гучність програми, де грає музика. `null`, якщо її звук не знайдено. */
   playerVolume: () => invoke<Channel | null>('player_volume'),
   setPlayerVolume: (level: number) => invoke<void>('set_player_volume', { level }),

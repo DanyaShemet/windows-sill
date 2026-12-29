@@ -15,6 +15,7 @@ use crate::{
     thumbnails::{self, Slot},
     tray::{self, Press, Tray, TrayItem},
     util::log,
+    wallpaper::{self, Control, Library, Wallpaper},
 };
 use std::{
     collections::HashMap,
@@ -26,7 +27,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     System::Threading::*,
@@ -390,8 +391,8 @@ fn open_settings(app: &AppHandle) {
             .additional_browser_args(BROWSER_ARGS)
             .no_redirection_bitmap(true)
             .title("Sill")
-            .inner_size(960.0, 700.0)
-            .min_inner_size(760.0, 520.0)
+            .inner_size(1120.0, 720.0)
+            .min_inner_size(820.0, 560.0)
             .center()
             .decorations(false)
             .shadow(false)
@@ -594,6 +595,31 @@ async fn set_volume(level: u8) {
 }
 
 #[tauri::command]
+async fn wallpapers() -> Library {
+    wallpaper::library()
+}
+
+#[tauri::command]
+async fn set_wallpaper(wallpaper: Wallpaper) -> Result<(), String> {
+    wallpaper::set(&wallpaper).inspect_err(|e| log(format!("wallpaper was not set: {e}")))
+}
+
+#[tauri::command]
+async fn wallpaper_colours(file: String) -> Vec<String> {
+    wallpaper::colours(&file)
+}
+
+#[tauri::command]
+async fn control_wallpaper(control: Control) -> Result<(), String> {
+    wallpaper::control(control)
+}
+
+#[tauri::command]
+async fn pick_picture(window: WebviewWindow) -> Option<String> {
+    wallpaper::pick(hwnd(&window).map(|h| h.0 as isize))
+}
+
+#[tauri::command]
 async fn quick_state() -> Quick {
     quick::read()
 }
@@ -718,12 +744,23 @@ pub fn run(guard_pid: u32) {
             let response = response.header("Content-Type", "image/png").header("Cache-Control", "max-age=31536000, immutable");
             response.body(png.unwrap_or_default()).expect("valid response")
         })
+        // Мініатюри великі, а потрібні лише у вікні налаштувань, тож кеш лишаємо браузеру.
+        .register_asynchronous_uri_scheme_protocol("wallpaper", |_, request, responder| {
+            thread::spawn(move || {
+                let query: HashMap<String, String> = Url::parse(&request.uri().to_string()).map(|u| u.query_pairs().into_owned().collect()).unwrap_or_default();
+                let size = query.get("size").and_then(|s| s.parse().ok()).unwrap_or(320).clamp(64, 1280);
+                let image = query.get("file").and_then(|f| wallpaper::thumbnail(f, size));
+                let response = tauri::http::Response::builder().status(if image.is_some() { 200 } else { 404 });
+                let response = response.header("Content-Type", "image/png").header("Cache-Control", "max-age=3600");
+                responder.respond(response.body(image.unwrap_or_default()).expect("valid response"));
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             get_settings, set_settings, bar_state, set_panes, show_settings, restore_windows, apps, tray_items, badges, system_state, activate_window,
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            desktop_items, desktop_menu, edit_desktop, load
+            wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");

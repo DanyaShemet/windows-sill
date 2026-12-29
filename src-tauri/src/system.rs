@@ -346,7 +346,7 @@ fn subkeys(path: PCWSTR) -> Vec<String> {
     out
 }
 
-fn is_running(path: &str) -> bool {
+pub fn is_running(path: &str) -> bool {
     let Some(file) = Path::new(path).file_name().map(|f| f.to_string_lossy().to_lowercase()) else { return false };
     unsafe {
         let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };

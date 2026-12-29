@@ -8,7 +8,13 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/literata':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@fontsource-variable/onest':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource-variable/unbounded':
         specifier: ^6.0.1
         version: 6.0.1
       '@tauri-apps/api':
@@ -45,8 +51,14 @@ importers:
 
 packages:
 
+  '@fontsource-variable/literata@6.0.2':
+    resolution: {integrity: sha512-rKauGgAFYiDh+6QVd1tsgCCiWJJWBtUpB60Etuh+CkHChJeHwmCxSjZV+pfXD8OjS6qz7B1nI+EvyNYc5OeOOQ==}
+
   '@fontsource-variable/onest@6.0.1':
     resolution: {integrity: sha512-ymKWxa6+mKh7KUeYizYFyLdnNVj0NiM/QdaYMpHNOS/ePFyw5lw8uFesgjWZ7LZiCzRWQQFX0wR0khcVhlzCUw==}
+
+  '@fontsource-variable/unbounded@6.0.1':
+    resolution: {integrity: sha512-aaDZu2l9bA++xvcAwsgMe38dqDE7Zz6QT9dD4FinDJQQHIxJz6ZzHWJKb3YgB9MMWxa+H68blW2BkupmAdjvKw==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -691,7 +703,11 @@ packages:
 
 snapshots:
 
+  '@fontsource-variable/literata@6.0.2': {}
+
   '@fontsource-variable/onest@6.0.1': {}
+
+  '@fontsource-variable/unbounded@6.0.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

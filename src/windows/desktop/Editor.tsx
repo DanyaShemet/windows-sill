@@ -2,7 +2,7 @@ import { type CSSProperties, type PointerEvent, useEffect, useState } from 'reac
 import { Icon, type IconName } from '../../components/Icon'
 import { Range } from '../../components/Range'
 import { Segmented } from '../../components/Segmented'
-import { ipc, type Widget, type WidgetKind } from '../../ipc'
+import { ipc, type Look, type Widget, type WidgetKind } from '../../ipc'
 import { t } from '../../strings'
 import { create, type Grid, inside, KINDS, LEFT, near, rectOf, settle, SIZES, STEP, TOP } from '../layout'
 import { WidgetBody, type WidgetData } from './WidgetBody'
@@ -25,7 +25,7 @@ interface Drag {
   dy: number
 }
 
-export function Editor({ list, grid, data, onSave }: { list: Widget[]; grid: Grid; data: WidgetData; onSave: (list: Widget[]) => void }) {
+export function Editor({ look, list, grid, data, onSave }: { look: Look; list: Widget[]; grid: Grid; data: WidgetData; onSave: (list: Widget[]) => void }) {
   const [history, setHistory] = useState<Widget[][]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -55,7 +55,7 @@ export function Editor({ list, grid, data, onSave }: { list: Widget[]; grid: Gri
   }
   const add = (kind: WidgetKind) => {
     const id = Math.max(0, ...list.map((w) => w.id)) + 1
-    const middle = create(id, kind, kind === 'battery' ? 0 : 1, Math.floor(grid.cols / 2) - 2, Math.floor(grid.rows / 2) - 1)
+    const middle = create(id, kind, kind === 'battery' ? 0 : 1, Math.floor(grid.cols / 2) - 2, Math.floor(grid.rows / 2) - 1, look)
     const at = near(middle, list, grid)
     save(at && [...list, at])
     if (at) setSelected(id)
