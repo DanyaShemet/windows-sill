@@ -133,8 +133,6 @@ export const en = {
     widgets: 'Widgets',
     widgetsHint: 'Clock, music and system load on the desktop',
     arrange: 'Arrange',
-    dockHide: 'Hide extra dock apps',
-    dockHideHint: 'The first six pinned apps stay, the rest slide out when you point at the dock',
     autostart: 'Open when I sign in',
     autostartHint: 'Sill starts together with Windows, without this window',
     updates: 'Update automatically',

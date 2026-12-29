@@ -136,11 +136,6 @@ export function Settings({ settings }: { settings: Values }) {
               )}
               <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
             </Row>
-            {settings.panels && (
-              <Row icon="desktop" name={s.dockHide} hint={s.dockHideHint}>
-                <Switch label={s.dockHide} on={!settings.dockWide} onChange={(hide) => change({ dockWide: !hide })} />
-              </Row>
-            )}
             <Row icon="power" name={s.autostart} hint={s.autostartHint}>
               <Switch
                 label={s.autostart}
