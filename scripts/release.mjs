@@ -42,5 +42,5 @@ writeFileSync(latest, JSON.stringify({
 }, null, 2))
 
 if (run('git', ['status', '--porcelain', 'package.json']).trim()) run('git', ['commit', '-q', '-m', `Release ${version}`, 'package.json'])
-run('git', ['push', '-q', 'origin', 'main'])
+run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-q', 'origin', 'main'])
 run('gh', ['release', 'create', `v${version}`, installer, latest, '--repo', REPO, '--target', run('git', ['rev-parse', 'HEAD']).trim(), '--title', `Sill ${version}`, '--generate-notes'], { stdio: 'inherit' })
