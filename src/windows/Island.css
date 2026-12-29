@@ -14,7 +14,17 @@
   align-items: center;
   transform: translateX(-50%);
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.4);
-  transition: top 0.3s, width 0.36s var(--ease-out), height 0.36s var(--ease-out), border-radius 0.3s;
+  transition: left 0.36s var(--ease-out), transform 0.36s var(--ease-out), top 0.3s, width 0.36s var(--ease-out), height 0.36s var(--ease-out), border-radius 0.3s;
+}
+
+/* Трей не лишив місця посередині. */
+.island[data-at='left'] {
+  left: 16px;
+  transform: none;
+}
+
+.island[data-at='left'][data-top='true'] {
+  left: 6px;
 }
 
 .island[data-view='big'] {

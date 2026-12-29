@@ -12,7 +12,10 @@ import './Island.css'
 const SHADOW = 20
 const CLOSE_DELAY = 300
 const MIXER_EVERY = 1000
-const closed = async () => false
+const GAP = 8
+/** Половина ширини згорнутого острова, як у Island.css. */
+const HALF = { mini: 28, strip: 140, small: 150 }
+const closed = async () => ({ open: false, left: Infinity })
 const TABS = ['music', 'focus', 'sound'] as const
 type Tab = (typeof TABS)[number]
 
@@ -116,7 +119,7 @@ const TAB_ICONS: Record<Tab, IconName> = { music: 'music', focus: 'timer', sound
 export function Island({ settings }: { settings: Settings }) {
   const top = useBackendValue(ipc.dockState, 'dock-state')?.top ?? false
   const media = useBackendValue(ipc.media, 'media')
-  const trayOpen = useBackendValue(closed, 'tray-open') ?? false
+  const tray = useBackendValue(closed, 'tray-edge') ?? { open: false, left: Infinity }
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('music')
   const [focus, setFocus] = useState<Focus>({ state: 'idle' })
@@ -142,7 +145,9 @@ export function Island({ settings }: { settings: Settings }) {
   }
 
   const timing = focus.state !== 'idle'
-  const view = trayOpen ? 'mini' : open ? 'big' : top ? 'strip' : 'small'
+  const folded = tray.open ? 'mini' : top ? 'strip' : 'small'
+  const view = open && !tray.open ? 'big' : folded
+  const crowded = tray.left < innerWidth / 2 + HALF[folded] + GAP
   const hidden = view === 'mini' && !media && !timing
   useEffect(() => {
     if (hidden) setOpen(false)
@@ -213,6 +218,7 @@ export function Island({ settings }: { settings: Settings }) {
       data-margin={SHADOW}
       data-view={view}
       data-top={top}
+      data-at={crowded ? 'left' : 'center'}
       data-wide={!!media}
       aria-label={t.island.label}
       onContextMenu={(e) => e.preventDefault()}

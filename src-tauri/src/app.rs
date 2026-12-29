@@ -45,8 +45,8 @@ const DOCK_WINDOW: f64 = 520.0;
 /// «Пуск» разом із полями для тіні та відстань від нижнього краю екрана.
 const START_WINDOW: (f64, f64) = (784.0, 608.0);
 const START_BOTTOM: f64 = 48.0;
-/// Острів і дашборд із місцем для тіні, згори монітора.
-const ISLAND_WINDOW: (f64, f64) = (500.0, 280.0);
+/// Острів і дашборд із місцем для тіні, згори монітора. Острів має вікно на всю ширину: від трея він відсувається ліворуч.
+const ISLAND_WINDOW: f64 = 280.0;
 const DASHBOARD_WINDOW: (f64, f64) = (420.0, 800.0);
 
 struct Shell {
@@ -263,7 +263,7 @@ fn sync_overlays(app: &AppHandle) {
         match label {
             "dock" => put(&w, (m.left, m.bottom - px(DOCK_WINDOW), m.right - m.left, px(DOCK_WINDOW))),
             "desktop" => put(&w, (m.left, m.top, m.right - m.left, m.bottom - m.top)),
-            "island" => put(&w, ((m.left + m.right - px(ISLAND_WINDOW.0)) / 2, m.top, px(ISLAND_WINDOW.0), px(ISLAND_WINDOW.1))),
+            "island" => put(&w, (m.left, m.top, m.right - m.left, px(ISLAND_WINDOW))),
             "dashboard" => put(&w, (m.right - px(DASHBOARD_WINDOW.0), m.top, px(DASHBOARD_WINDOW.0), px(DASHBOARD_WINDOW.1).min(m.bottom - m.top))),
             _ => {
                 let height = px(START_WINDOW.1).min(m.bottom - m.top - px(START_BOTTOM));

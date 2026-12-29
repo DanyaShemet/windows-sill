@@ -13,6 +13,8 @@ import { Tray } from './bar/Tray'
 import { formatBarDate, useNow } from './clock'
 
 const SHADOW = 12
+/** Ширина видимої іконки трея, як у Bar.css. */
+const TRAY_ICON = 32
 const closed = async () => false
 
 export function Bar({ settings }: { settings: Settings }) {
@@ -33,9 +35,14 @@ export function Bar({ settings }: { settings: Settings }) {
     const stop = currentWindow.listen('bar-focus', () => [...(bar.current?.querySelectorAll('button') ?? [])].find((b) => b.checkVisibility({ visibilityProperty: true }))?.focus())
     return () => void stop.then((f) => f())
   }, [])
+  // Після кожної зміни: ширина блока залежить і від трея, і від системної частини.
   useEffect(() => {
-    if (primary) void emitTo('island', 'tray-open', trayOpen)
-  }, [primary, trayOpen])
+    const right = bar.current?.querySelector('.bar-right')
+    if (!primary || !right) return
+    // Іконки ще розсуваються, тому рахуємо край, яким він стане.
+    const growing = [...right.querySelectorAll<HTMLElement>('.tray-item')].reduce((sum, el) => sum + (el.dataset.visible === 'true' ? TRAY_ICON : 0) - el.getBoundingClientRect().width, 0)
+    void emitTo('island', 'tray-edge', { open: trayOpen, left: right.getBoundingClientRect().left - growing })
+  })
   const block = solid ? 'bar-block' : 'bar-block glass'
   const time = <time dateTime={now.toISOString()}>{formatBarDate(now)}</time>
   return (
