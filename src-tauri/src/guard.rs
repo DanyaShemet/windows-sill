@@ -14,12 +14,15 @@ use windows::{
 const RUNNING: PCWSTR = w!("Local\\SillRunning");
 pub const OPEN_SETTINGS: PCWSTR = w!("Local\\SillOpenSettings");
 
-pub fn launch() {
+/// `quiet`: разом із Windows запускаємося без вікна налаштувань.
+pub const QUIET: &str = "--quiet";
+
+pub fn launch(quiet: bool) {
     unsafe {
         let mutex = CreateMutexW(None, false, RUNNING);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             // Другий запуск лише показує вікно Sill, яке вже працює.
-            if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, OPEN_SETTINGS) {
+            if !quiet && let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, OPEN_SETTINGS) {
                 let _ = SetEvent(event);
             }
             return;
@@ -27,7 +30,7 @@ pub fn launch() {
         // Журнал від попереднього збою: спершу повертаємо звичайний стан.
         recovery::restore();
         let exe = env::current_exe().expect("path to sill.exe");
-        match Command::new(exe).args(["--shell", &std::process::id().to_string()]).spawn() {
+        match Command::new(exe).args(["--shell", &std::process::id().to_string()]).args(quiet.then_some(QUIET)).spawn() {
             Ok(child) => watch(HANDLE(child.as_raw_handle())),
             Err(e) => log(format!("shell did not start: {e}")),
         }

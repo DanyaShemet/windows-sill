@@ -2,7 +2,7 @@ use std::{env, fs, io::Write, path::PathBuf};
 use windows::{
     Win32::{
         Foundation::*,
-        System::{Com::CoTaskMemFree, LibraryLoader::GetModuleHandleW, Threading::*},
+        System::{Com::CoTaskMemFree, LibraryLoader::GetModuleHandleW, Registry::*, Threading::*},
         UI::WindowsAndMessaging::*,
     },
     core::*,
@@ -31,6 +31,20 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let temp = path.with_extension("tmp");
     fs::write(&temp, text)?;
     fs::rename(temp, path)
+}
+
+/// Рядок у розділі поточного користувача. `None` видаляє значення, відсутнє вже видалене.
+pub fn set_registry_text(key: PCWSTR, name: PCWSTR, value: Option<&str>) -> Result<()> {
+    let result = unsafe {
+        match value {
+            Some(value) => {
+                let value = HSTRING::from(value);
+                RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(value.as_ptr() as *const _), (value.len() as u32 + 1) * 2)
+            }
+            None => RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name),
+        }
+    };
+    if value.is_none() && result == ERROR_FILE_NOT_FOUND { Ok(()) } else { result.ok() }
 }
 
 type WndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;

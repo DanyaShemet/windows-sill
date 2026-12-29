@@ -48,6 +48,8 @@ export function Settings({ settings }: { settings: Values }) {
   const maximised = useMaximised()
   useGlass(settings.blur)
   const { library, setLibrary, reload } = useLibrary()
+  const [autostart, setAutostart] = useState(false)
+  useEffect(() => void ipc.autostart().then(setAutostart), [])
   // Після очікування на шпалеру налаштування могли змінитися.
   const latest = useRef(settings)
   latest.current = settings
@@ -129,6 +131,18 @@ export function Settings({ settings }: { settings: Values }) {
                 </button>
               )}
               <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
+            </Row>
+            <Row icon="power" name={s.autostart} hint={s.autostartHint}>
+              <Switch
+                label={s.autostart}
+                on={autostart}
+                onChange={(on) =>
+                  void ipc.setAutostart(on).then(
+                    () => setAutostart(on),
+                    () => setFailed(s.saveFailed),
+                  )
+                }
+              />
             </Row>
             <p className="settings-note">{s.restoreHint}</p>
           </>

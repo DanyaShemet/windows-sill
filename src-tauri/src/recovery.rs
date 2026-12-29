@@ -3,14 +3,13 @@
 
 use crate::{
     bars::{monitor_info, monitors},
-    util::{data_dir, log, write_atomic},
+    util::{data_dir, log, set_registry_text, write_atomic},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf, thread, time::Duration};
 use windows::{
     Win32::{
         Foundation::*,
-        System::Registry::*,
         UI::{Shell::*, WindowsAndMessaging::*},
     },
     core::*,
@@ -43,18 +42,10 @@ const RUN_ONCE: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\RunOn
 const RUN_ONCE_NAME: PCWSTR = w!("SillRestore");
 
 fn set_run_once(on: bool) {
-    unsafe {
-        if !on {
-            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_ONCE, RUN_ONCE_NAME);
-            return;
-        }
-        let Ok(exe) = std::env::current_exe() else { return };
-        let command = HSTRING::from(format!("\"{}\" --restore", exe.display()));
-        let bytes = (command.len() as u32 + 1) * 2;
-        let r = RegSetKeyValueW(HKEY_CURRENT_USER, RUN_ONCE, RUN_ONCE_NAME, REG_SZ.0, Some(command.as_ptr() as *const _), bytes);
-        if r.is_err() {
-            log(format!("RunOnce was not written: {r:?}"));
-        }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let command = format!("\"{}\" --restore", exe.display());
+    if let Err(e) = set_registry_text(RUN_ONCE, RUN_ONCE_NAME, on.then_some(command.as_str())) {
+        log(format!("RunOnce was not written: {e}"));
     }
 }
 

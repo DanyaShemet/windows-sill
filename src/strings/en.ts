@@ -133,6 +133,8 @@ export const en = {
     widgets: 'Widgets',
     widgetsHint: 'Clock, music and system load on the desktop',
     arrange: 'Arrange',
+    autostart: 'Open when I sign in',
+    autostartHint: 'Sill starts together with Windows, without this window',
     restore: 'Restore Windows',
     restoreHint: 'Press Ctrl+Alt+Shift+B to reach the top bar from the keyboard. Restore Windows closes Sill and brings back the usual desktop. If something gets stuck, press Ctrl+Alt+Shift+F12.',
     saveFailed: 'Sill could not save this change. Try again.',

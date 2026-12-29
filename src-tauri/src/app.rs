@@ -1,4 +1,5 @@
 use crate::{
+    autostart,
     badges::Badges,
     bars::{BarPlace, BarState, Bars, Listener, WIDGETS},
     glass::{self, Pane},
@@ -595,6 +596,16 @@ async fn set_volume(level: u8) {
 }
 
 #[tauri::command]
+async fn autostart_state() -> bool {
+    autostart::is_on()
+}
+
+#[tauri::command]
+async fn set_autostart(on: bool) -> Result<(), String> {
+    autostart::set(on)
+}
+
+#[tauri::command]
 async fn wallpapers() -> Library {
     wallpaper::library()
 }
@@ -734,7 +745,7 @@ async fn restore_windows(app: AppHandle) {
 
 // ---------- запуск ----------
 
-pub fn run(guard_pid: u32) {
+pub fn run(guard_pid: u32, quiet: bool) {
     guard::keep_alive(guard_pid);
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol("icon", |_, request| {
@@ -760,9 +771,9 @@ pub fn run(guard_pid: u32) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
+            autostart_state, set_autostart, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");
             let settings = settings::load(&path);
             app.manage(Shell {
@@ -828,7 +839,9 @@ pub fn run(guard_pid: u32) {
                 }
             });
             apply(app.handle(), &settings);
-            open_settings(app.handle());
+            if !quiet {
+                open_settings(app.handle());
+            }
             listen_for_second_launch(app.handle().clone());
             Ok(())
         })
