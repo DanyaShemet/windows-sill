@@ -9,6 +9,7 @@ use crate::{
     media::{self, Media},
     mixer::{self, Channel, Player},
     occupancy::DockState,
+    processes,
     quick::{self, Load, Quick, Toggle},
     settings::{self, Group, Settings},
     system::{self, System},
@@ -399,29 +400,35 @@ fn send_apps(app: &AppHandle) {
     }
 }
 
-fn open_settings(app: &AppHandle) {
+/// Звичайне вікно Sill. Існує лише доки відкрите, тож закрите не займає пам'яті.
+fn open_window(app: &AppHandle, label: &'static str, url: String, title: &'static str, size: (f64, f64), min: (f64, f64)) {
     let app = app.clone();
     thread::spawn(move || {
-        if let Some(w) = app.get_webview_window("settings") {
+        tasks::take_foreground_right();
+        if let Some(w) = app.get_webview_window(label) {
             let _ = w.unminimize();
             let _ = w.set_focus();
             return;
         }
-        let built = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
+        let built = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url.into()))
             .additional_browser_args(BROWSER_ARGS)
             .no_redirection_bitmap(true)
-            .title("Sill")
-            .inner_size(1120.0, 720.0)
-            .min_inner_size(820.0, 560.0)
+            .title(title)
+            .inner_size(size.0, size.1)
+            .min_inner_size(min.0, min.1)
             .center()
             .decorations(false)
             .shadow(false)
             .transparent(true)
             .build();
         if let Err(e) = built {
-            log(format!("settings window was not created: {e}"));
+            log(format!("{label} window was not created: {e}"));
         }
     });
+}
+
+fn open_settings(app: &AppHandle) {
+    open_window(app, "settings", "index.html".into(), "Sill", (1120.0, 720.0), (820.0, 560.0));
 }
 
 fn quit(app: &AppHandle) {
@@ -557,6 +564,18 @@ async fn edit_desktop(app: AppHandle, on: bool) {
         tasks::take_foreground_right();
         let _ = w.set_focus();
     }
+}
+
+#[tauri::command]
+async fn show_monitor(app: AppHandle, order: processes::Order) {
+    let _ = app.emit_to("monitor", "monitor-order", order);
+    let name = if order == processes::Order::Cpu { "cpu" } else { "memory" };
+    open_window(&app, "monitor", format!("index.html?order={name}"), "Resource monitor", (440.0, 700.0), (360.0, 420.0));
+}
+
+#[tauri::command]
+async fn processes(order: processes::Order) -> Vec<processes::Usage> {
+    processes::top(order)
 }
 
 #[tauri::command]
@@ -753,7 +772,7 @@ async fn set_thumbnails(window: WebviewWindow, slots: Vec<Slot>) -> Result<(), S
 #[tauri::command]
 async fn set_panes(window: WebviewWindow, panes: Vec<Pane>, blur: bool) -> Result<(), String> {
     let scale = window.scale_factor().map_err(|e| e.to_string())? as f32;
-    let clipped = window.label() != "settings";
+    let clipped = !matches!(window.label(), "settings" | "monitor");
     let w = window.clone();
     window
         .run_on_main_thread(move || {
@@ -808,7 +827,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load
+            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");

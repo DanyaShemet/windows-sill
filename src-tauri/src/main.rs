@@ -13,6 +13,7 @@ mod launcher;
 mod media;
 mod mixer;
 mod occupancy;
+mod processes;
 mod quick;
 mod recovery;
 mod settings;

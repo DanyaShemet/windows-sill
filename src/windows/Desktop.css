@@ -563,3 +563,7 @@
   background: var(--accent);
   color: var(--on);
 }
+
+.widget[data-usage="true"] {
+  cursor: pointer;
+}

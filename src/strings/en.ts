@@ -89,6 +89,14 @@ export const en = {
     volume: 'Volume',
     noSound: 'No sound output is connected.',
   },
+  monitor: {
+    title: 'Resource monitor',
+    open: 'See which apps use it',
+    lastMinute: 'Last minute',
+    none: 'Windows did not share the list of apps.',
+    /** Процеси Windows, які не мають зрозумілої назви. */
+    system: { 'MsMpEng.exe': 'Windows Security', vmmemWSL: 'Linux (WSL)', 'Memory Compression': 'Compressed memory', System: 'Windows' } as Record<string, string>,
+  },
   start: {
     label: 'Start',
     menu: 'Start menu',
@@ -133,6 +141,8 @@ export const en = {
     widgets: 'Widgets',
     widgetsHint: 'Clock, music and system load on the desktop',
     arrange: 'Arrange',
+    monitor: 'Resource monitor',
+    monitorHint: 'Click the CPU or memory widget to see which apps use them',
     autostart: 'Open when I sign in',
     autostartHint: 'Sill starts together with Windows, without this window',
     updates: 'Update automatically',

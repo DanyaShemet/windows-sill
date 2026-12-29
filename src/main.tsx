@@ -8,6 +8,7 @@ import { Dashboard } from './windows/Dashboard'
 import { Desktop } from './windows/Desktop'
 import { Dock } from './windows/Dock'
 import { Island } from './windows/Island'
+import { Monitor } from './windows/Monitor'
 import { Settings } from './windows/Settings'
 import { Start } from './windows/Start'
 
@@ -26,6 +27,8 @@ function App() {
       return <Island settings={settings} />
     case 'dashboard':
       return <Dashboard settings={settings} />
+    case 'monitor':
+      return <Monitor settings={settings} />
     case 'start':
       return <Start settings={settings} />
     default:

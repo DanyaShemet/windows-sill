@@ -1,5 +1,6 @@
 import { Component, type ReactNode, useEffect, useState } from 'react'
 import { ipc, type Settings } from '../ipc'
+import { t } from '../strings'
 import { useBackendValue } from '../useBackendValue'
 import { useGlass } from '../useGlass'
 import './Desktop.css'
@@ -41,11 +42,14 @@ function Widgets({ settings, editing, active }: { settings: Settings; editing: b
   const shown = fit(list, grid)
   const data = { media, battery: system?.battery ?? null, load, active }
   if (editing) return <Editor look={settings} list={shown} grid={grid} data={data} onSave={(layout) => void ipc.setSettings({ ...settings, layout })} />
-  return shown.map((w) => (
-    <div key={w.id} className="widget" style={frame(w)} onContextMenu={() => void ipc.editDesktop(true)}>
-      <WidgetBody widget={w} data={data} />
-    </div>
-  ))
+  return shown.map((w) => {
+    const usage = settings.monitor && (w.kind === 'cpu' || w.kind === 'memory') ? w.kind : undefined
+    return (
+      <div key={w.id} className="widget" data-usage={!!usage} style={frame(w)} title={usage && t.monitor.open} onClick={usage && (() => void ipc.showMonitor(usage))} onContextMenu={() => void ipc.editDesktop(true)}>
+        <WidgetBody widget={w} data={data} />
+      </div>
+    )
+  })
 }
 
 export function Desktop({ settings }: { settings: Settings }) {

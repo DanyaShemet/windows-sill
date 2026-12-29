@@ -71,6 +71,8 @@ pub struct Settings {
     /// Панель іконок не ховається.
     pub icons_open: bool,
     pub widgets: bool,
+    /// Клік по віджету CPU чи пам'яті відкриває монітор ресурсів.
+    pub monitor: bool,
     /// `None`, доки стіл не змінювали: розкладку підбирає інтерфейс під розмір екрана.
     pub layout: Option<Vec<Widget>>,
     /// Програми, чиї іконки трея видно завжди.
@@ -123,6 +125,7 @@ impl Default for Settings {
             panels: true,
             icons_open: false,
             widgets: true,
+            monitor: true,
             layout: None,
             tray_shown: Vec::new(),
             dock_wide: false,

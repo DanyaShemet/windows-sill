@@ -67,6 +67,8 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, width, height);
     encoder.set_color(png::ColorType::Rgba);
+    // Типове стиснення мініатюри шпалери триває понад 100 мс, а їх десятки.
+    encoder.set_compression(png::Compression::Fast);
     encoder.write_header().ok()?.write_image_data(rgba).ok()?;
     Some(out)
 }

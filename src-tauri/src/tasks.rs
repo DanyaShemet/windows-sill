@@ -318,7 +318,8 @@ pub fn activate(id: i64) {
     unsafe {
         let h = handle(id);
         if IsIconic(h).as_bool() {
-            let _ = ShowWindowAsync(h, SW_RESTORE);
+            // ShowWindow не діє на вікна програм з правами адміністратора, як-от диспетчера завдань.
+            system_command(id, SC_RESTORE);
         }
         take_foreground_right();
         let _ = SetForegroundWindow(GetLastActivePopup(h));

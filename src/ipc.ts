@@ -47,6 +47,7 @@ export interface Settings extends Look {
   panels: boolean
   iconsOpen: boolean
   widgets: boolean
+  monitor: boolean
   layout: Widget[] | null
   trayShown: string[]
   dockWide: boolean
@@ -180,6 +181,17 @@ export interface Load {
   memory: { used: number; total: number } | null
 }
 
+export type UsageOrder = 'cpu' | 'memory'
+
+/** Програма разом з усіма своїми процесами. `cpu`: відсоток від усіх ядер, `memory`: байти. */
+export interface Usage {
+  id: string
+  name: string
+  icon: string | null
+  cpu: number
+  memory: number
+}
+
 export interface Pane {
   x: number
   y: number
@@ -253,6 +265,8 @@ export const ipc = {
   quick: () => invoke<Quick>('quick_state'),
   setQuick: (toggle: QuickToggle, on: boolean) => invoke<void>('set_quick', { toggle, on }),
   load: () => invoke<Load>('load'),
+  showMonitor: (order: UsageOrder) => invoke<void>('show_monitor', { order }),
+  processes: (order: UsageOrder) => invoke<Usage[]>('processes', { order }),
   desktopItems: () => invoke<DesktopItem[]>('desktop_items'),
   desktopMenu: (id: string) => invoke<void>('desktop_menu', { id }),
   editDesktop: (on: boolean) => invoke<void>('edit_desktop', { on }),

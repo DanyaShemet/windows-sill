@@ -21,6 +21,7 @@ windows = { version = "0.101.0", features = [
   "Storage_Streams",
   "System",
   "UI_Composition",
+  "Wdk_System_SystemInformation",
   "UI_Composition_Desktop",
   "Win32_Foundation",
   "Win32_Globalization",
