@@ -10,7 +10,7 @@ use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::*, Gdi::*},
-        Storage::{EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_FileDescription}, Packaging::Appx::*},
+        Storage::{EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_FileDescription}, Packaging::Appx::*},
         System::{Com::*, Threading::*},
         UI::{
             Accessibility::*,
@@ -70,6 +70,8 @@ struct Context {
     listener: Box<dyn Fn(Vec<App>)>,
     apps: Vec<App>,
     known: HashMap<String, (String, Option<String>)>,
+    /// Чи є AppUserModelID серед установлених програм.
+    installed: HashMap<String, bool>,
     foreground: i64,
 }
 
@@ -88,7 +90,7 @@ fn run(listener: Box<dyn Fn(Vec<App>)>) -> Result<()> {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let main = window(w!("SillTasks"), wndproc)?;
-        CONTEXT.set(Some(Context { main, listener, apps: Vec::new(), known: HashMap::new(), foreground: 0 }));
+        CONTEXT.set(Some(Context { main, listener, apps: Vec::new(), known: HashMap::new(), installed: HashMap::new(), foreground: 0 }));
         for (from, to) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
@@ -154,7 +156,7 @@ fn refresh(c: &mut Context) {
     }
     let mut found: Vec<(String, Window)> = Vec::new();
     for (order, h) in top_windows().into_iter().filter(|h| is_app_window(*h)).enumerate() {
-        let Some(id) = app_id(h) else { continue };
+        let Some(id) = app_id(h, &mut c.installed) else { continue };
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         unsafe {
             let _ = GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info);
@@ -178,7 +180,7 @@ fn refresh(c: &mut Context) {
             app.windows.push(window);
             continue;
         }
-        let (name, icon) = c.known.entry(id.clone()).or_insert_with(|| describe(&id)).clone();
+        let (name, icon) = c.known.entry(id.clone()).or_insert_with(|| describe_window(&id, window.id)).clone();
         next.push(App { id, name, icon, windows: vec![window], active: None, recent: 0 });
     }
     for app in &mut next {
@@ -254,11 +256,16 @@ pub fn packaged_id(pid: u32) -> Option<String> {
 }
 
 /// AppUserModelID вікна або його процесу, а без нього шлях до програми.
-fn app_id(h: HWND) -> Option<String> {
+fn app_id(h: HWND, installed: &mut HashMap<String, bool>) -> Option<String> {
     unsafe {
-        let own = SHGetPropertyStoreForWindow::<IPropertyStore>(h).and_then(|s| s.GetValue(&PKEY_AppUserModel_ID)).map(|v| v.to_string()).unwrap_or_default();
+        let store = SHGetPropertyStoreForWindow::<IPropertyStore>(h).ok();
+        let property = |key| store.as_ref().and_then(|s| s.GetValue(key).ok()).map(|v| v.to_string()).unwrap_or_default();
+        let own = property(&PKEY_AppUserModel_ID);
         if !own.is_empty() {
-            return Some(own);
+            let known = *installed.entry(own.clone()).or_insert_with(|| icons::shell_item(&format!("shell:AppsFolder\\{own}")).is_some());
+            // Steam називає вікно Valve.Steam.Client, а серед установлених програм він записаний за шляхом.
+            let program = if known { None } else { relaunch_path(&property(&PKEY_AppUserModel_RelaunchCommand)).filter(|p| Path::new(p).is_file()) };
+            return Some(program.unwrap_or(own));
         }
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
@@ -270,6 +277,22 @@ fn app_id(h: HWND) -> Option<String> {
         let explorer = Path::new(&path).file_name().is_some_and(|n| n.eq_ignore_ascii_case("explorer.exe"));
         Some(if explorer { "Microsoft.Windows.Explorer".into() } else { path })
     }
+}
+
+/// Шлях із команди повторного запуску. Команда з параметрами відкриває не саму програму, а, наприклад, профіль браузера.
+fn relaunch_path(command: &str) -> Option<String> {
+    let path = command.trim().trim_matches('"');
+    (Path::new(path).is_absolute() && !path.contains('"') && path.to_ascii_lowercase().ends_with(".exe")).then(|| path.into())
+}
+
+/// Chrome з окремою текою профілю має AppUserModelID, якого Windows не знає: тоді беремо назву й іконку файлу програми.
+fn describe_window(id: &str, window: i64) -> (String, Option<String>) {
+    let (name, icon) = describe(id);
+    if !name.is_empty() && icon.is_some() {
+        return (name, icon);
+    }
+    let (file_name, file_icon) = window_path(window).map(|p| describe(&p)).unwrap_or_default();
+    (if name.is_empty() { file_name } else { name }, icon.or(file_icon))
 }
 
 /// Назва й іконка за AppUserModelID або шляхом.
@@ -365,6 +388,14 @@ mod tests {
         assert_eq!(left[0].windows.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 2]);
         assert_eq!((left[0].recent, left[0].active), (2, None));
         assert_eq!(on_monitor(&[app], RIGHT)[0].active, Some(3));
+    }
+
+    #[test]
+    fn relaunch_command_names_a_program_only_without_arguments() {
+        assert_eq!(relaunch_path("D:\\steam\\steam.exe").as_deref(), Some("D:\\steam\\steam.exe"));
+        assert_eq!(relaunch_path("\"C:\\My App\\app.exe\"").as_deref(), Some("C:\\My App\\app.exe"));
+        assert_eq!(relaunch_path("\"C:\\chrome.exe\" --profile-directory=Default"), None);
+        assert_eq!(relaunch_path(""), None);
     }
 
     #[test]
