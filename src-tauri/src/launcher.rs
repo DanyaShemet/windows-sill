@@ -103,7 +103,7 @@ pub fn start(listener: impl Fn(Catalog) + Send + 'static) {
                 Request::Refresh => listener(Catalog {
                     apps: installed(&mut icons).inspect_err(|e| log(format!("installed apps are not available: {e}"))).unwrap_or_default(),
                     recent: recent(),
-                    user: env::var("USERNAME").unwrap_or_default(),
+                    user: user(),
                 }),
                 Request::Open(what) => open(&what),
             }
@@ -229,6 +229,12 @@ pub fn taskbar_pins(apps: &[Entry]) -> Vec<String> {
     out
 }
 
+/// Ім'я людини, яким Windows підписує її файли. Сама тека профілю має лише ім'я входу. Без нього беремо `USERNAME`.
+fn user() -> String {
+    let name = unsafe { SHGetKnownFolderItem::<IShellItem>(&FOLDERID_UsersFiles, KF_FLAG_DEFAULT, None).and_then(|i| i.GetDisplayName(SIGDN_NORMALDISPLAY)) };
+    name.map(text).ok().filter(|n| !n.is_empty()).unwrap_or_else(|| env::var("USERNAME").unwrap_or_default())
+}
+
 fn recent() -> Vec<RecentFile> {
     let mut links: Vec<(u64, PathBuf)> = shortcuts(&app_data("Microsoft\\Windows\\Recent"))
         .into_iter()
@@ -258,6 +264,12 @@ mod tests {
 
     fn entry(id: &str, target: &str) -> Entry {
         Entry { id: id.into(), name: id.into(), icon: None, target: target.into() }
+    }
+
+    #[test]
+    fn user_has_a_name() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        assert!(!user().is_empty());
     }
 
     #[test]
