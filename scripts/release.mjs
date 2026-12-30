@@ -21,14 +21,17 @@ if (run('git', ['branch', '--show-current']).trim() !== 'main') stop('Випус
 if (run('git', ['status', '--porcelain']).trim()) stop('Є незакомічені зміни.')
 if (run('git', ['tag', '-l', `v${version}`]).trim()) stop(`Версія ${version} уже була.`)
 
-const manifest = readFileSync('package.json', 'utf8')
-writeFileSync('package.json', manifest.replace(/"version": "[^"]+"/, `"version": "${version}"`))
+// Версію програми Tauri бере з package.json, а властивості sill.exe з Cargo.toml. Cargo.lock cargo оновить сам.
+const versioned = ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock']
+const before = versioned.map((file) => readFileSync(file, 'utf8'))
+writeFileSync(versioned[0], before[0].replace(/"version": "[^"]+"/, `"version": "${version}"`))
+writeFileSync(versioned[1], before[1].replace(/^version = "[^"]+"/m, `version = "${version}"`))
 try {
   show('pnpm test')
   show('cargo test --manifest-path src-tauri/Cargo.toml')
   show('pnpm tauri build', { TAURI_SIGNING_PRIVATE_KEY: readFileSync(key, 'utf8'), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' })
 } catch {
-  writeFileSync('package.json', manifest)
+  versioned.forEach((file, i) => writeFileSync(file, before[i]))
   stop('Реліз не створено, версію повернуто.')
 }
 
@@ -41,6 +44,6 @@ writeFileSync(latest, JSON.stringify({
   platforms: { 'windows-x86_64': { url: `https://github.com/${REPO}/releases/download/v${version}/${name}`, signature: readFileSync(`${installer}.sig`, 'utf8') } },
 }, null, 2))
 
-if (run('git', ['status', '--porcelain', 'package.json']).trim()) run('git', ['commit', '-q', '-m', `Release ${version}`, 'package.json'])
+if (run('git', ['status', '--porcelain', ...versioned]).trim()) run('git', ['commit', '-q', '-m', `Release ${version}`, ...versioned])
 run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', '-q', 'origin', 'main'])
 run('gh', ['release', 'create', `v${version}`, installer, latest, '--repo', REPO, '--target', run('git', ['rev-parse', 'HEAD']).trim(), '--title', `Sill ${version}`, '--generate-notes'], { stdio: 'inherit' })
