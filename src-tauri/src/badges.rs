@@ -8,7 +8,7 @@ use crate::{
     util::{log, window},
 };
 use serde::Serialize;
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{cell::RefCell, collections::BTreeMap, sync::LazyLock};
 use windows::{
     Win32::{
         Foundation::*,
@@ -23,6 +23,8 @@ const SET_OVERLAY_TEXT: u32 = WM_USER + 85;
 /// Повідомлення ITaskbarList: активне вікно, прогрес, кнопки мініатюри, позначка.
 const FIRST: u32 = WM_USER + 50;
 const LAST: u32 = WM_USER + 87;
+/// Ним ITaskbarList додає вікно до панелі завдань і Alt+Tab або прибирає звідти (AddTab, DeleteTab).
+static SHELL_HOOK: LazyLock<u32> = LazyLock::new(|| unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) });
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Badge {
@@ -55,7 +57,7 @@ pub fn join(tray: HWND) {
     let joined = window(w!("SillBadges"), wndproc).and_then(|h| unsafe {
         with(|c| c.receiver = Some(h));
         // Програмам із вищими правами Windows інакше не дала б до нас достукатися.
-        for message in FIRST..=LAST {
+        for message in (FIRST..=LAST).chain([*SHELL_HOOK]) {
             let _ = ChangeWindowMessageFilterEx(h, message, MSGFLT_ALLOW, None);
         }
         SetPropW(tray, TASKBAND, Some(HANDLE(h.0)))
@@ -91,7 +93,7 @@ fn update(change: impl FnOnce(&mut Badges)) {
 }
 
 extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if !(FIRST..=LAST).contains(&msg) {
+    if !(FIRST..=LAST).contains(&msg) && msg != *SHELL_HOOK {
         return unsafe { DefWindowProcW(h, msg, wp, lp) };
     }
     let id = wp.0 as i64;
