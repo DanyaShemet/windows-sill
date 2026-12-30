@@ -177,8 +177,7 @@ export function Dock({ settings }: { settings: Settings }) {
             cards.now('')
             go(item)
           }}
-          onContextMenu={(e) => {
-            e.stopPropagation()
+          onContextMenu={() => {
             cards.now('')
             setMenu(item.id)
           }}
@@ -208,7 +207,7 @@ export function Dock({ settings }: { settings: Settings }) {
         onMouseEnter={enter}
         onMouseLeave={leave}
         onContextMenu={(e) => {
-          if ((e.target as Element).closest('.dock-popup')) return
+          if ((e.target as Element).closest('.dock-item, .dock-popup')) return
           cards.now('')
           setMenuAt(e.clientX - e.currentTarget.getBoundingClientRect().left)
           setMenu(DOCK_MENU)

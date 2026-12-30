@@ -54,8 +54,7 @@ export function IconPanel({ items, settings }: { items: DesktopItem[]; settings:
               setSelection(select(all, selection, i.id, { ctrl: e.ctrlKey, shift: e.shiftKey }))
             }}
             onDoubleClick={() => void ipc.openFile(i.id)}
-            onContextMenu={(e) => {
-              e.stopPropagation()
+            onContextMenu={() => {
               const ids = selected.includes(i.id) ? selected : [i.id]
               if (ids !== selected) setSelection({ ids, anchor: i.id })
               void ipc.desktopMenu(ids)
