@@ -417,6 +417,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                         // Поки новий Explorer ініціалізується, його панель не чіпаємо.
                         if with(|c| c.enabled) == Some(true) && !starting() {
                             recovery::keep_taskbar_hidden();
+                            // Після входу в Windows список іконок з'являється пізніше за нас, а Explorer може показати його знову.
+                            if let Err(e) = recovery::hide_icons() {
+                                log(format!("desktop icons were not hidden: {e}"));
+                            }
                         }
                     }
                     TIMER_REBUILD => rebuild(),

@@ -50,7 +50,6 @@ export function Settings({ settings }: { settings: Values }) {
   useGlass(settings.blur)
   const { library, setLibrary, reload } = useLibrary()
   const update = useBackendValue(ipc.update, 'update')
-  const desktopItems = useBackendValue(ipc.desktopItems, 'desktop-items')
   const [autostart, setAutostart] = useState(false)
   useEffect(() => void ipc.autostart().then(setAutostart), [])
   // Після очікування на шпалеру налаштування могли змінитися.
@@ -137,11 +136,6 @@ export function Settings({ settings }: { settings: Values }) {
               )}
               <Switch label={s.widgets} on={settings.widgets} onChange={(widgets) => change({ widgets })} />
             </Row>
-            {settings.panels && desktopItems && (
-              <Row icon="desktop" name={s.systemIcons} hint={s.systemIconsHint}>
-                <Switch label={s.systemIcons} on={desktopItems.filter((i) => i.id.startsWith('shell:')).length === 2} onChange={(show) => void ipc.showSystemIcons(show)} />
-              </Row>
-            )}
             <Row icon="display" name={s.monitor} hint={s.monitorHint}>
               <Switch label={s.monitor} on={settings.monitor} onChange={(monitor) => change({ monitor, developer: monitor && settings.developer })} />
             </Row>

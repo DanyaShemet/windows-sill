@@ -23,7 +23,6 @@ use windows::{
 const WM_CHANGED: u32 = WM_APP + 1;
 const WM_MENU: u32 = WM_APP + 2;
 const WM_DELETE: u32 = WM_APP + 3;
-const WM_SYSTEM_ICONS: u32 = WM_APP + 4;
 const TIMER_REFRESH: usize = 1;
 const FIRST_COMMAND: u32 = 1;
 const LAST_COMMAND: u32 = 0x7FFF;
@@ -68,12 +67,6 @@ pub fn show_menu(ids: Vec<String>) {
 /// Переносить файли столу до Кошика, а «Цей ПК» і Кошик прибирає зі столу.
 pub fn delete(ids: Vec<String>) {
     send(WM_DELETE, ids);
-}
-
-/// Показує або ховає «Цей ПК» і Кошик разом.
-pub fn show_system_icons(show: bool) {
-    let main = HWND(MAIN.load(Ordering::Relaxed) as *mut _);
-    let _ = unsafe { PostMessageW(Some(main), WM_SYSTEM_ICONS, WPARAM(show as usize), LPARAM(0)) };
 }
 
 fn send(message: u32, ids: Vec<String>) {
@@ -139,12 +132,6 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 if !files.is_empty() && let Err(e) = recycle(h, &files) {
                     log(format!("desktop files were not deleted: {e}"));
                 }
-            }
-            WM_SYSTEM_ICONS => {
-                for id in [THIS_PC, RECYCLE_BIN] {
-                    set_hidden(id, wp.0 == 0);
-                }
-                SetTimer(Some(h), TIMER_REFRESH, 1, None);
             }
             WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM => {
                 let menu = MENU.with_borrow(Clone::clone);
@@ -261,17 +248,17 @@ fn is_hidden(id: &str) -> bool {
     found.is_ok() && hidden != 0
 }
 
-fn set_hidden(id: &str, hidden: bool) {
-    let value = hidden as u32;
+fn hide(id: &str) {
+    let value = 1u32;
     let result = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, HIDDEN_ICONS, &class_id(id), REG_DWORD.0, Some(&raw const value as *const _), 4) };
     if result.is_err() {
-        log(format!("desktop icon was not changed: {result:?}"));
+        log(format!("desktop icon was not hidden: {result:?}"));
     }
 }
 
 fn hide_system(main: HWND, ids: &[String]) {
     for id in ids.iter().filter(|id| is_system(id)) {
-        set_hidden(id, true);
+        hide(id);
     }
     unsafe { SetTimer(Some(main), TIMER_REFRESH, 1, None) };
 }

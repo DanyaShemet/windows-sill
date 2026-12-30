@@ -350,7 +350,6 @@ export const ipc = {
   desktopMenu: (ids: string[]) => invoke<void>('desktop_menu', { ids }),
   /** Файли до Кошика, «Цей ПК» і Кошик просто зникають зі столу. */
   deleteDesktopItems: (ids: string[]) => invoke<void>('delete_desktop_items', { ids }),
-  showSystemIcons: (show: boolean) => invoke<void>('show_system_icons', { show }),
   /** Без цього вікно столу не отримує натискань клавіш. */
   focusDesktop: () => invoke<void>('focus_desktop'),
   editDesktop: (on: boolean) => invoke<void>('edit_desktop', { on }),

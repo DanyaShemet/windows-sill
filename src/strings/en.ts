@@ -217,8 +217,6 @@ export const en = {
     widgets: 'Widgets',
     widgetsHint: 'Clock, music and system load on the desktop',
     arrange: 'Arrange',
-    systemIcons: 'This PC and Recycle Bin',
-    systemIconsHint: 'Show both in the desktop icon panel. Windows uses the same setting for its own desktop',
     monitor: 'Resource monitor',
     monitorHint: 'Click CPU or memory in a widget or the dashboard to see which apps use them',
     developer: 'Developer tools',
