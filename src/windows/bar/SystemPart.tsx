@@ -1,6 +1,9 @@
 import { Icon, type IconName } from '../../components/Icon'
 import { ipc, type System } from '../../ipc'
+import { Menu, type MenuItem } from '../../components/Menu'
 import { t } from '../../strings'
+import { useCards } from './useCards'
+import { useStretchedBar } from './useStretchedBar'
 
 export function networkIcon(n: System['network']): IconName {
   if (!n) return 'offline'
@@ -11,6 +14,28 @@ export function networkIcon(n: System['network']): IconName {
 export function soundIcon(v: NonNullable<System['volume']>): IconName {
   if (v.muted || v.level === 0) return 'muted'
   return v.level < 50 ? 'soundLow' : 'sound'
+}
+
+/** Ті самі пункти, що під правою кнопкою на рідній панелі завдань. */
+const MENUS: Record<'network' | 'sound', MenuItem[]> = {
+  network: [
+    { label: t.system.networkTrouble, run: () => void ipc.openWindowsSettings('troubleshoot') },
+    { label: t.system.networkSettings, run: () => void ipc.openWindowsSettings('network') },
+  ],
+  sound: [
+    { label: t.system.soundTrouble, run: () => void ipc.openWindowsSettings('troubleshoot') },
+    { label: t.system.mixer, run: () => void ipc.openWindowsSettings('mixer') },
+    { label: t.system.soundSettings, run: () => void ipc.openWindowsSettings('sound') },
+  ],
+}
+
+function IconMenu({ items, onDone }: { items: MenuItem[]; onDone: () => void }) {
+  useStretchedBar()
+  return (
+    <div className="popup system-popup">
+      <Menu items={items} onDone={onDone} />
+    </div>
+  )
 }
 
 function Battery({ battery }: { battery: NonNullable<System['battery']> }) {
@@ -28,6 +53,7 @@ function Battery({ battery }: { battery: NonNullable<System['battery']> }) {
 }
 
 export function SystemPart({ system, dashboard }: { system: System; dashboard: boolean }) {
+  const { open, later, now } = useCards()
   const { language, network, volume, battery, microphone } = system
   const mic = microphone.length ? t.system.microphone(microphone.filter(Boolean).join(', ')) : ''
   const net = network ? t.system.network(network.name, network.internet) : t.system.offline
@@ -43,17 +69,29 @@ export function SystemPart({ system, dashboard }: { system: System; dashboard: b
           {language.short}
         </button>
       )}
-      <button type="button" className="system-icons hover" aria-label={t.dashboard.toggle} aria-expanded={dashboard} onClick={() => void ipc.dashboard(!dashboard)}>
-        <span className="system-icon" role="img" aria-label={net} title={net} data-dim={!network?.internet}>
-          <Icon name={networkIcon(network)} />
-        </span>
-        {volume && (
-          <span className="system-icon" role="img" aria-label={t.system.volume(volume.level, volume.muted)} title={t.system.volume(volume.level, volume.muted)}>
-            <Icon name={soundIcon(volume)} />
+      <div className="app" onMouseEnter={() => open && now(open)} onMouseLeave={() => later('')} onKeyDown={(e) => e.key === 'Escape' && now('')}>
+        <button
+          type="button"
+          className="system-icons hover"
+          aria-label={t.dashboard.toggle}
+          aria-expanded={dashboard}
+          onClick={() => {
+            now('')
+            void ipc.dashboard(!dashboard)
+          }}
+        >
+          <span className="system-icon" role="img" aria-label={net} title={net} data-dim={!network?.internet} onContextMenu={() => now('network')}>
+            <Icon name={networkIcon(network)} />
           </span>
-        )}
-        {battery && <Battery battery={battery} />}
-      </button>
+          {volume && (
+            <span className="system-icon" role="img" aria-label={t.system.volume(volume.level, volume.muted)} title={t.system.volume(volume.level, volume.muted)} onContextMenu={() => now('sound')}>
+              <Icon name={soundIcon(volume)} />
+            </span>
+          )}
+          {battery && <Battery battery={battery} />}
+        </button>
+        {(open === 'network' || open === 'sound') && <IconMenu items={MENUS[open]} onDone={() => now('')} />}
+      </div>
     </>
   )
 }

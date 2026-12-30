@@ -68,8 +68,11 @@ pub enum Power {
 pub enum Page {
     Display,
     Sound,
+    Mixer,
+    Network,
     Wifi,
     Bluetooth,
+    Troubleshoot,
     All,
 }
 
@@ -125,6 +128,9 @@ pub fn open_settings(page: Page) {
         match page {
             Page::Display => "ms-settings:display",
             Page::Sound => "ms-settings:sound",
+            Page::Mixer => "ms-settings:apps-volume",
+            Page::Network => "ms-settings:network",
+            Page::Troubleshoot => "ms-settings:troubleshoot",
             Page::Wifi => "ms-settings:network-wifi",
             Page::Bluetooth => "ms-settings:bluetooth",
             Page::All => "ms-settings:",

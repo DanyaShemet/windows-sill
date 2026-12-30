@@ -329,6 +329,11 @@
   text-align: center;
 }
 
+.icons-item[aria-pressed='true'] {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
 .icons-item span {
   max-width: 100%;
   display: -webkit-box;

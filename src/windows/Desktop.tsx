@@ -72,7 +72,7 @@ export function Desktop({ settings }: { settings: Settings }) {
           <Widgets settings={settings} editing={editing} active={editing || !hidden} />
         </Module>
       )}
-      {settings.panels && !editing && (
+      {settings.panels && !editing && items.length > 0 && (
         <Module>
           <IconPanel items={items} settings={settings} />
         </Module>

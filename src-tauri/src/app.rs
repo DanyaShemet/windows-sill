@@ -554,8 +554,25 @@ async fn desktop_items(shell: State<'_, Shell>) -> Result<Vec<Item>, String> {
 }
 
 #[tauri::command]
-async fn desktop_menu(id: String) {
-    desktop::show_menu(id);
+async fn desktop_menu(ids: Vec<String>) {
+    desktop::show_menu(ids);
+}
+
+#[tauri::command]
+async fn delete_desktop_items(ids: Vec<String>) {
+    desktop::delete(ids);
+}
+
+#[tauri::command]
+async fn show_system_icons(show: bool) {
+    desktop::show_system_icons(show);
+}
+
+#[tauri::command]
+async fn focus_desktop(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("desktop") {
+        focus_overlay(&w);
+    }
 }
 
 /// Редагування столу: вікно з віджетами тимчасово стає над програмами.
@@ -887,7 +904,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             minimize_window, close_window, press_tray, next_language, set_thumbnails, dock_state,
             all_apps, catalog, start_menu, launch_app, open_file, open_windows_settings, power, leave_bar, stretch_bar, toggle_desktop,
             dashboard, media_state, media_action, open_player, player_volume, set_player_volume, set_volume, quick_state, set_quick,
-            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees, wallpaper_stopped, stop_sessions, shutdown_wsl
+            autostart_state, set_autostart, update_state, install_update, wallpapers, set_wallpaper, wallpaper_colours, control_wallpaper, pick_picture, desktop_items, desktop_menu, delete_desktop_items, show_system_icons, focus_desktop, edit_desktop, load, processes, show_monitor, system_detail, developer_state, worktrees, wallpaper_stopped, stop_sessions, shutdown_wsl
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("settings.json");

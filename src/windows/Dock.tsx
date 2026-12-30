@@ -15,6 +15,8 @@ const ALWAYS = 6
 const ICON = 34
 const DRAG_START = 6
 const HIDE_DELAY = 400
+/** Меню самого дока, а не програми в ньому. */
+const DOCK_MENU = ' dock'
 const closed = async () => false
 
 interface Item {
@@ -41,6 +43,7 @@ export function Dock({ settings }: { settings: Settings }) {
   const startOpen = useBackendValue(closed, 'start-open') ?? false
   const [hover, setHover] = useState(false)
   const [menu, setMenu] = useState('')
+  const [menuAt, setMenuAt] = useState(0)
   const [drag, setDrag] = useState<{ from: number; by: number } | null>(null)
   const cards = useCards()
   const pressed = useRef<{ index: number; x: number } | null>(null)
@@ -174,7 +177,8 @@ export function Dock({ settings }: { settings: Settings }) {
             cards.now('')
             go(item)
           }}
-          onContextMenu={() => {
+          onContextMenu={(e) => {
+            e.stopPropagation()
             cards.now('')
             setMenu(item.id)
           }}
@@ -188,6 +192,10 @@ export function Dock({ settings }: { settings: Settings }) {
     )
   }
 
+  const dockMenu: MenuItem[] = [
+    { label: t.dock.taskManager, run: () => void ipc.taskManager() },
+    { label: t.dock.settings, run: () => void ipc.showSettings() },
+  ]
   const more = settings.dockWide ? t.dock.fewer : t.dock.all
   return (
     <div onContextMenu={(e) => e.preventDefault()}>
@@ -199,7 +207,18 @@ export function Dock({ settings }: { settings: Settings }) {
         aria-label={t.dock.label}
         onMouseEnter={enter}
         onMouseLeave={leave}
+        onContextMenu={(e) => {
+          if ((e.target as Element).closest('.dock-popup')) return
+          cards.now('')
+          setMenuAt(e.clientX - e.currentTarget.getBoundingClientRect().left)
+          setMenu(DOCK_MENU)
+        }}
       >
+        {menu === DOCK_MENU && (
+          <div className="dock-popup dock-own-menu" style={{ left: menuAt }}>
+            <Menu items={dockMenu} onDone={() => setMenu('')} />
+          </div>
+        )}
         <button type="button" className="dock-start" aria-label={t.start.label} title={t.start.label} aria-expanded={startOpen} onClick={() => void ipc.startMenu(true)}>
           <Icon name="start" size={18} />
         </button>

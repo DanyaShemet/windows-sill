@@ -219,6 +219,11 @@ span.dock-badge {
   z-index: 2;
 }
 
+/* Над усім доком, а не над місцем однієї програми. */
+.dock-own-menu {
+  bottom: 50px;
+}
+
 .dock-line[data-moving='true'] {
   transition: transform 0.2s var(--ease-out);
 }

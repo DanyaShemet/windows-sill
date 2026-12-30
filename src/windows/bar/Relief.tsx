@@ -6,6 +6,7 @@ import { usePolled } from '../../usePolled'
 import { size } from '../useLoad'
 import './Relief.css'
 import { useCards } from './useCards'
+import { useStretchedBar } from './useStretchedBar'
 
 const EVERY = 5000
 const SURE_FOR = 4000
@@ -45,11 +46,10 @@ function Action({ name, hint, sure, label, off, run }: { name: string; hint: str
 function Actions() {
   const state = usePolled(ipc.developer, EVERY, true)
   const [stopped, setStopped] = useState<boolean | null>(null)
+  useStretchedBar()
   const readWallpaper = () => ipc.wallpaperStopped().then(setStopped)
   useEffect(() => {
-    void ipc.stretchBar(true)
     void readWallpaper()
-    return () => void ipc.stretchBar(false)
   }, [])
   const r = t.relief
   const sessions = state?.sessions

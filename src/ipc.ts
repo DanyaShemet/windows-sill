@@ -314,7 +314,8 @@ export const ipc = {
   startMenu: (open: boolean) => invoke<void>('start_menu', { open }),
   launchApp: (id: string) => invoke<void>('launch_app', { id }),
   openFile: (path: string) => invoke<void>('open_file', { path }),
-  openWindowsSettings: (page: 'display' | 'sound' | 'wifi' | 'bluetooth' | 'all') => invoke<void>('open_windows_settings', { page }),
+  openWindowsSettings: (page: 'display' | 'sound' | 'mixer' | 'network' | 'wifi' | 'bluetooth' | 'troubleshoot' | 'all') => invoke<void>('open_windows_settings', { page }),
+  taskManager: () => invoke<void>('open_file', { path: 'taskmgr.exe' }),
   dashboard: (open: boolean) => invoke<void>('dashboard', { open }),
   media: () => invoke<Media | null>('media_state'),
   openPlayer: () => invoke<void>('open_player'),
@@ -346,7 +347,12 @@ export const ipc = {
   worktrees: () => invoke<Worktree[]>('worktrees'),
   processes: (order: UsageOrder) => invoke<TopUsage>('processes', { order }),
   desktopItems: () => invoke<DesktopItem[]>('desktop_items'),
-  desktopMenu: (id: string) => invoke<void>('desktop_menu', { id }),
+  desktopMenu: (ids: string[]) => invoke<void>('desktop_menu', { ids }),
+  /** Файли до Кошика, «Цей ПК» і Кошик просто зникають зі столу. */
+  deleteDesktopItems: (ids: string[]) => invoke<void>('delete_desktop_items', { ids }),
+  showSystemIcons: (show: boolean) => invoke<void>('show_system_icons', { show }),
+  /** Без цього вікно столу не отримує натискань клавіш. */
+  focusDesktop: () => invoke<void>('focus_desktop'),
   editDesktop: (on: boolean) => invoke<void>('edit_desktop', { on }),
   power: (action: PowerAction) => invoke<void>('power', { action }),
 }
