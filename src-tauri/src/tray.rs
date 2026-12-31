@@ -254,6 +254,14 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
 
 extern "system" fn catch(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        // Власні запити оболонки. Ними, наприклад, SHQueryUserNotificationState дізнається, чи не заважатиме сповіщення грі.
+        if (WM_USER..0xC000).contains(&msg) {
+            let mut answer = 0usize;
+            if let Some(taskbar) = explorer_taskbar() {
+                SendMessageTimeoutW(taskbar, msg, wp, lp, SMTO_ABORTIFHUNG, 2000, Some(&mut answer));
+            }
+            return LRESULT(answer as isize);
+        }
         if msg != WM_COPYDATA {
             return DefWindowProcW(h, msg, wp, lp);
         }

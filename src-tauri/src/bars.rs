@@ -405,6 +405,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 return LRESULT(0);
             }
             WM_DISPLAYCHANGE if is_main => {
+                SetTimer(Some(hwnd), TIMER_OCCUPANCY, 1, None);
                 SetTimer(Some(hwnd), TIMER_REBUILD, 500, None);
             }
             WM_TIMER if is_main => {
