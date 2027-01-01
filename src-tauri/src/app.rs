@@ -968,6 +968,7 @@ pub fn run(guard_pid: u32, quiet: bool) {
             });
             apply(app.handle(), &settings);
             update::start(app.handle().clone());
+            thread::spawn(autostart::migrate);
             if !quiet {
                 open_settings(app.handle());
             }

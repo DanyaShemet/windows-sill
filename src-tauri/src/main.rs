@@ -36,10 +36,15 @@ fn main() {
     match (args.first().map(String::as_str), pid()) {
         (Some("--shell"), Some(guard)) => app::run(guard, args.iter().any(|a| a == guard::QUIET)),
         (Some("--guard"), Some(shell)) => guard::attach(shell),
-        (Some("--restore"), _) => recovery::restore(),
+        (Some("--restore"), _) => guard::restore_at_sign_in(),
+        (Some(launcher::ICONS), _) => launcher::send_icons(),
         (Some("--quit"), _) => guard::quit(),
         (Some("--uninstall"), _) => {
             guard::quit();
+            if let Err(e) = autostart::set(false) {
+                util::log(format!("autostart was not removed: {e}"));
+            }
+            launcher::forget();
             wallpaper::give_back(settings::own_wallpaper());
         }
         (Some(guard::AUTOSTART), _) => guard::launch(true),

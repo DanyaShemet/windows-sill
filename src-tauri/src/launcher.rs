@@ -3,15 +3,16 @@
 use crate::{
     icons,
     tasks::take_foreground_right,
-    util::{log, text},
+    util::{data_dir, log, text, write_atomic},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env, fs,
+    io::{Read, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::{Mutex, mpsc},
     thread,
     time::UNIX_EPOCH,
@@ -97,14 +98,25 @@ pub fn start(listener: impl Fn(Catalog) + Send + 'static) {
         if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
             return;
         }
+        // Список із минулого разу: збирати іконки всіх програм довго, а док чекає на свої.
+        let mut saved = fs::read(cache()).unwrap_or_default();
+        if let Some(apps) = from_cache(&saved) {
+            listener(Catalog { apps, recent: Vec::new(), user: user() });
+        }
         let mut icons = HashMap::new();
         for r in receive {
             match r {
-                Request::Refresh => listener(Catalog {
-                    apps: installed(&mut icons).inspect_err(|e| log(format!("installed apps are not available: {e}"))).unwrap_or_default(),
-                    recent: recent(),
-                    user: user(),
-                }),
+                Request::Refresh => {
+                    let apps = installed(&mut icons).inspect_err(|e| log(format!("installed apps are not available: {e}"))).unwrap_or_default();
+                    let next = to_cache(&apps);
+                    if !apps.is_empty() && next != saved {
+                        if let Err(e) = write_atomic(&cache(), &next) {
+                            log(format!("list of apps was not saved: {e}"));
+                        }
+                        saved = next;
+                    }
+                    listener(Catalog { apps, recent: recent(), user: user() });
+                }
                 Request::Open(what) => open(&what),
             }
         }
@@ -173,8 +185,7 @@ fn property(item: &IShellItem, key: &PROPERTYKEY) -> String {
     unsafe { item.cast::<IShellItem2>().and_then(|i| i.GetString(key)) }.map(text).unwrap_or_default()
 }
 
-fn installed(icons: &mut HashMap<String, Option<String>>) -> Result<Vec<Entry>> {
-    let mut out = Vec::new();
+fn each_app(mut f: impl FnMut(String, IShellItem)) -> Result<()> {
     unsafe {
         let folder: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DONT_VERIFY, None)?;
         let items: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems)?;
@@ -185,14 +196,154 @@ fn installed(icons: &mut HashMap<String, Option<String>>) -> Result<Vec<Entry>> 
                 break;
             }
             let [Some(item)] = next else { break };
-            let (Ok(id), Ok(name)) = (item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING), item.GetDisplayName(SIGDN_NORMALDISPLAY)) else { continue };
-            let id = text(id);
-            let icon = icons.entry(id.clone()).or_insert_with(|| icons::from_item(&item)).clone();
-            out.push(Entry { name: text(name), icon, target: property(&item, &PKEY_Link_TargetParsingPath), id });
+            if let Ok(id) = item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) {
+                f(text(id), item);
+            }
         }
+    }
+    Ok(())
+}
+
+fn installed(icons: &mut HashMap<String, Option<String>>) -> Result<Vec<Entry>> {
+    let mut out = Vec::new();
+    each_app(|id, item| {
+        if let Ok(name) = unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) } {
+            out.push(Entry { name: text(name), icon: None, target: property(&item, &PKEY_Link_TargetParsingPath), id });
+        }
+    })?;
+    let new: HashSet<String> = out.iter().filter(|e| !icons.contains_key(&e.id)).map(|e| e.id.clone()).collect();
+    if !new.is_empty() {
+        match icons_from_helper(&new) {
+            Ok(found) => icons.extend(found),
+            Err(e) => {
+                log(format!("icon helper did not work: {e}"));
+                each_app(|id, item| {
+                    if new.contains(&id) {
+                        icons.insert(id, icons::from_item(&item));
+                    }
+                })?;
+            }
+        }
+        // Програму без іконки вдруге не питаємо.
+        for id in new {
+            icons.entry(id).or_default();
+        }
+    }
+    for e in &mut out {
+        e.icon = icons.get(&e.id).cloned().flatten();
     }
     out.sort_by_key(|e| e.name.to_lowercase());
     Ok(out)
+}
+
+// ---------- список із минулого разу ----------
+
+/// Змінити разом із форматом файлу.
+const CACHE_VERSION: &[u8] = b"sill apps 1";
+
+fn cache() -> PathBuf {
+    data_dir().join("apps.bin")
+}
+
+/// Під час видалення Sill.
+pub fn forget() {
+    let _ = fs::remove_file(cache());
+}
+
+fn to_cache(apps: &[Entry]) -> Vec<u8> {
+    let mut out = Vec::new();
+    pack(&mut out, CACHE_VERSION);
+    for a in apps {
+        let icon = a.icon.as_deref().unwrap_or_default();
+        for part in [a.id.as_bytes(), a.name.as_bytes(), a.target.as_bytes(), icon.as_bytes(), &icons::png(icon).unwrap_or_default()] {
+            pack(&mut out, part);
+        }
+    }
+    out
+}
+
+fn from_cache(bytes: &[u8]) -> Option<Vec<Entry>> {
+    let parts = unpack(bytes)?;
+    let (version, parts) = parts.split_first()?;
+    let (apps, rest) = parts.as_chunks::<5>();
+    if *version != CACHE_VERSION || !rest.is_empty() {
+        return None;
+    }
+    let string = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let entry = |[id, name, target, icon, png]: &[&[u8]; 5]| {
+        let icon = (!png.is_empty()).then(|| string(icon));
+        if let Some(icon) = &icon {
+            icons::keep(icon.clone(), png.to_vec());
+        }
+        Entry { id: string(id), name: string(name), icon, target: string(target) }
+    };
+    Some(apps.iter().map(entry).collect())
+}
+
+// ---------- іконки в окремому процесі ----------
+
+pub const ICONS: &str = "--icons";
+
+/// Windows назавжди лишає у процесі копію кожної великої іконки: 250 програм займали б 50 МБ замість 2.
+/// Тому іконки дістає копія Sill, яка одразу закривається.
+fn icons_from_helper(ids: &HashSet<String>) -> std::io::Result<HashMap<String, Option<String>>> {
+    let mut helper = Command::new(env::current_exe()?).arg(ICONS).stdin(Stdio::piped()).stdout(Stdio::piped()).creation_flags(CREATE_NO_WINDOW.0).spawn()?;
+    let list = ids.iter().map(String::as_str).collect::<Vec<_>>().join("\n");
+    // Спершу весь список, потім відповідь: помічник пише, лише коли дочитав.
+    let sent = helper.stdin.take().map_or(Ok(()), |mut i| i.write_all(list.as_bytes()));
+    let mut answer = Vec::new();
+    let read = helper.stdout.take().map_or(Ok(0), |mut o| o.read_to_end(&mut answer));
+    let status = helper.wait()?;
+    sent?;
+    read?;
+    if !status.success() {
+        return Err(std::io::Error::other(format!("{status}")));
+    }
+    let parts = unpack(&answer).ok_or_else(|| std::io::Error::other("the answer is cut"))?;
+    let mut out = HashMap::new();
+    for [app, icon, png] in parts.as_chunks::<3>().0 {
+        let icon = String::from_utf8_lossy(icon).into_owned();
+        icons::keep(icon.clone(), png.to_vec());
+        out.insert(String::from_utf8_lossy(app).into_owned(), Some(icon));
+    }
+    Ok(out)
+}
+
+/// Тіло помічника: читає назви програм, пише трійки «програма, назва іконки, PNG».
+pub fn send_icons() {
+    let mut list = String::new();
+    let _ = std::io::stdin().read_to_string(&mut list);
+    let wanted: HashSet<&str> = list.lines().collect();
+    let mut out = Vec::new();
+    let found = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().and_then(|()| {
+        each_app(|id, item| {
+            if wanted.contains(id.as_str()) && let Some(icon) = icons::from_item(&item) && let Some(png) = icons::png(&icon) {
+                for part in [id.as_bytes(), icon.as_bytes(), &png] {
+                    pack(&mut out, part);
+                }
+            }
+        })
+    });
+    if found.is_err() || std::io::stdout().write_all(&out).is_err() {
+        std::process::exit(1);
+    }
+}
+
+/// Довжина, далі вміст.
+fn pack(out: &mut Vec<u8>, part: &[u8]) {
+    out.extend((part.len() as u32).to_le_bytes());
+    out.extend(part);
+}
+
+fn unpack(mut bytes: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut out = Vec::new();
+    while !bytes.is_empty() {
+        let (length, rest) = bytes.split_first_chunk::<4>()?;
+        let (part, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+        out.push(part);
+        bytes = rest;
+    }
+    Some(out)
 }
 
 fn find<'a>(apps: &'a [Entry], id: &str, target: &str) -> Option<&'a Entry> {
@@ -264,6 +415,26 @@ mod tests {
 
     fn entry(id: &str, target: &str) -> Entry {
         Entry { id: id.into(), name: id.into(), icon: None, target: target.into() }
+    }
+
+    #[test]
+    fn packed_parts_come_back() {
+        let mut bytes = Vec::new();
+        for part in [&b"app"[..], b"", b"png"] {
+            pack(&mut bytes, part);
+        }
+        assert_eq!(unpack(&bytes).unwrap(), [&b"app"[..], b"", b"png"]);
+        assert!(unpack(&bytes[..bytes.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn list_of_apps_survives_a_restart() {
+        icons::keep("test-icon".into(), b"png".to_vec());
+        let apps = [Entry { icon: Some("test-icon".into()), ..entry("A", "C:\\a.exe") }, entry("Б", "")];
+        let bytes = to_cache(&apps);
+        assert_eq!(from_cache(&bytes).unwrap(), apps);
+        assert!(from_cache(&bytes[..bytes.len() - 1]).is_none());
+        assert!(from_cache(b"").is_none());
     }
 
     #[test]

@@ -49,6 +49,13 @@ fn set_run_once(on: bool) {
     }
 }
 
+/// Windows стирає запис `RunOnce`, щойно виконає його. Поки є журнал, запис має бути.
+pub fn keep_run_once() {
+    if read().is_some() {
+        set_run_once(true);
+    }
+}
+
 fn key(r: RECT) -> String {
     format!("{},{},{},{}", r.left, r.top, r.right, r.bottom)
 }

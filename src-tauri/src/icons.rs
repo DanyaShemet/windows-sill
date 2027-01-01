@@ -42,6 +42,11 @@ pub fn png(id: &str) -> Option<Vec<u8>> {
     STORE.lock().unwrap().png.get(id).cloned()
 }
 
+/// Іконка програми, яку намалював помічник.
+pub fn keep(id: String, png: Vec<u8>) {
+    STORE.lock().unwrap().insert(id, png, true);
+}
+
 /// Готовий файл, наприклад обкладинка: браузер сам розпізнає формат.
 pub fn store_image(bytes: Vec<u8>) -> String {
     let mut hash = DefaultHasher::new();

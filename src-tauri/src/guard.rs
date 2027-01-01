@@ -1,7 +1,13 @@
 //! Сторожовий процес. Зазвичай він батько оболонки, тому `taskkill /T` на оболонку його не зачіпає.
 
-use crate::{recovery, util::log};
-use std::{env, os::windows::io::AsRawHandle, process::Command, thread, time::Duration};
+use crate::{recovery, tray::explorer_taskbar, util::log};
+use std::{
+    env,
+    os::windows::io::AsRawHandle,
+    process::Command,
+    thread,
+    time::{Duration, Instant},
+};
 use windows::{
     Win32::{
         Foundation::*,
@@ -12,6 +18,7 @@ use windows::{
 };
 
 const RUNNING: PCWSTR = w!("Local\\SillRunning");
+const RESTORING: PCWSTR = w!("Local\\SillRestoring");
 pub const OPEN_SETTINGS: PCWSTR = w!("Local\\SillOpenSettings");
 
 const QUIT: PCWSTR = w!("Local\\SillQuit");
@@ -45,8 +52,11 @@ pub fn launch(quiet: bool) {
             }
             return;
         }
+        if quiet {
+            wait_for_taskbar();
+        }
         // Журнал від попереднього збою: спершу повертаємо звичайний стан.
-        recovery::restore();
+        one_at_a_time(recovery::restore);
         let exe = env::current_exe().expect("path to sill.exe");
         match Command::new(exe).args(["--shell", &std::process::id().to_string()]).args(quiet.then_some(QUIET)).spawn() {
             Ok(child) => watch(HANDLE(child.as_raw_handle())),
@@ -54,6 +64,49 @@ pub fn launch(quiet: bool) {
         }
         drop(mutex);
     }
+}
+
+/// Запис `RunOnce` під час входу. Автозапуск може випередити його: тоді відновлення забрало б екран у Sill, який уже працює.
+pub fn restore_at_sign_in() {
+    one_at_a_time(|| match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, RUNNING) } {
+        Ok(mutex) => {
+            let _ = unsafe { CloseHandle(mutex) };
+            recovery::keep_run_once();
+        }
+        Err(_) => recovery::restore(),
+    });
+}
+
+/// Сторож і `RunOnce` стартують майже разом, а журнал у них один.
+fn one_at_a_time(f: impl FnOnce()) {
+    unsafe {
+        let mutex = CreateMutexW(None, false, RESTORING).ok();
+        if let Some(m) = mutex {
+            WaitForSingleObject(m, 10_000);
+        }
+        f();
+        if let Some(m) = mutex {
+            let _ = ReleaseMutex(m);
+            let _ = CloseHandle(m);
+        }
+    }
+}
+
+/// Одразу після входу рідної панелі ще немає, а її стан треба запам'ятати, щоб потім повернути.
+fn wait_for_taskbar() {
+    const LIMIT: Duration = Duration::from_secs(30);
+    /// Нова панель ще мить дочитує свої параметри.
+    const SETTLE: Duration = Duration::from_millis(500);
+    let ready = || explorer_taskbar().is_some_and(|h| unsafe { IsWindowVisible(h) }.as_bool());
+    if ready() {
+        return;
+    }
+    let started = Instant::now();
+    while !ready() && started.elapsed() < LIMIT {
+        thread::sleep(Duration::from_millis(50));
+    }
+    thread::sleep(SETTLE);
+    log(format!("waited {} ms for the taskbar", started.elapsed().as_millis()));
 }
 
 /// Заміна сторожа, який зник раніше за оболонку.

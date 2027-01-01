@@ -27,9 +27,9 @@ pub fn log(message: impl AsRef<str>) {
 }
 
 /// Запис через тимчасовий файл: збій посеред запису не псує попередню версію.
-pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+pub fn write_atomic(path: &std::path::Path, content: &(impl AsRef<[u8]> + ?Sized)) -> std::io::Result<()> {
     let temp = path.with_extension("tmp");
-    fs::write(&temp, text)?;
+    fs::write(&temp, content)?;
     fs::rename(temp, path)
 }
 
